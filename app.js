@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.32.0 · 2 Des 2026";
+const APP_VERSION = "2.33.0 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -65,7 +65,7 @@ const dsShort = st => { const d = dsDate(st); return `${d.getDate()} ${BLN3[d.ge
 const dsLong = st => { const d = dsDate(st); return `${d.getDate()} ${BLN3[d.getMonth()]} ${d.getFullYear()}`; };
 const stShort = st => (isDS(st) ? dsShort(st) : pn(st) + "%"); // label singkat: "14 Nov" atau "32%"
 const stageTag = st => (isDS(st) ? "DOKUMENTASI HARIAN" : st === 0 ? "KONDISI AWAL 0%" : st === 100 ? "PROGRES 100% (SELESAI)" : `PROGRES ${pn(st)}%`);
-const stageName = st => (isDS(st) ? `Foto tanggal ${dsLong(st)}` : st === 0 ? "Kondisi Awal 0%" : st === 100 ? "Progres 100% (Selesai)" : `Progres ${pn(st)}%`);
+const stageName = st => (isDS(st) ? `Tanggal ${dsLong(st)}` : st === 0 ? "Kondisi Awal 0%" : st === 100 ? "Progres 100% (Selesai)" : `Progres ${pn(st)}%`);
 // Tampilan menu Foto: per tanggal (bawaan) atau per persen
 let fMode = "date";
 try { const fm = localStorage.getItem("kka-fmode"); if (fm === "pct") fMode = "pct"; } catch (e) {}
@@ -494,11 +494,19 @@ $("stgEditOk").addEventListener("click", async e => {
     if (clash) { e.currentTarget.dataset.armed = 1; e.currentTarget.textContent = `Ganti ${clash} foto di ${pn(to)}%? Ketuk lagi`; return; }
   }
   if (restamping) return toast("Tunggu proses cetak ulang yang sedang berjalan.");
-  const b = e.currentTarget; b.disabled = true; restamping = true; delete b.dataset.armed;
+  const b = e.currentTarget; b.disabled = true; delete b.dataset.armed;
+  await migrateStage(from, to, (i, n) => { b.textContent = `Memindahkan ${i}/${n}…`; });
+  b.disabled = false; b.textContent = "Simpan"; $("stgEditBox").hidden = true;
+});
+/* Pindahkan semua foto & video satu tahap ke tahap lain (ganti angka persen, atau tanggal → persen).
+   Cap foto dicetak ulang, folder Drive ikut pindah, tanggal yang dipersenkan dicatat (profil.dayPct). */
+async function migrateStage(from, to, prog) {
+  const fromDay = isDS(from);
+  restamping = true;
   const keys = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).st === from);
   let i = 0;
   for (const k of keys) {
-    i++; b.textContent = `Memindahkan ${i}/${keys.length}…`;
+    i++; if (prog) prog(i, keys.length);
     const q = parseKey(k), nk = KEY(q.pid, q.ak, to), ph = photos.get(k);
     const c = stampCtx(nk), sk = schoolKoor();
     const gps = ph.lat != null ? { lat: ph.lat, lng: ph.lng, acc: ph.acc ?? null, src: ph.acc == null ? "sekolah" : "gps" } : sk ? { ...sk, acc: null, src: "sekolah" } : null;
@@ -512,19 +520,23 @@ $("stgEditOk").addEventListener("click", async e => {
     const old = photos.get(nk); if (old) { if (old.gid) cloudForget(old); URL.revokeObjectURL(old.url); }
     photos.delete(k); dbPut(k, null); photos.set(nk, rec); persist(nk);
   }
+  let nv = 0;
   for (const [k, v] of videos) if (v.st === from) {
-    v.st = to; if (v.title) v.title = v.title.replace(stageName(from), stageName(to)); if (v.gid) v.metaDirty = true; persistVid(k);
+    v.st = to; nv++; if (v.title) v.title = v.title.replace(stageName(from), stageName(to)); if (v.gid) v.metaDirty = true; persistVid(k);
   }
   STAGES = [...new Set([...STAGES.filter(x => x !== from), to])].sort((a, c) => a - c); saveStages();
   if (fromDay) profil.dayPct = { ...dayPct(), [dsIso(from)]: to };
   else if (profil.dayPct) for (const [d, p] of Object.entries(profil.dayPct)) if (p === from) profil.dayPct[d] = to;
   saveState();
-  view = to; try { localStorage.setItem("kka-view", String(to)); } catch (er) {}
-  restamping = false; b.disabled = false; b.textContent = "Simpan"; $("stgEditBox").hidden = true;
+  if (view === from) { view = to; try { localStorage.setItem("kka-view", String(to)); } catch (er) {} }
+  if (rvStage === from) { rvStage = to; try { localStorage.setItem("kka-rvstage", to); } catch (er) {} }
+  restamping = false;
   renderStageEd(); render(); cloudSoon(1500);
-  toast(fromDay ? `Foto tanggal ${dsLong(from)} dijadikan ${stageName(to)}${keys.length ? ` (${keys.length} foto, cap diperbarui)` : ""}.`
-    : `Tahap ${pn(from)}% diganti menjadi ${pn(to)}%${keys.length ? ` (${keys.length} foto ikut pindah & cap diperbarui)` : ""}.`);
-});
+  const what = [keys.length && `${keys.length} foto`, nv && `${nv} video`].filter(Boolean).join(" & ");
+  toast(fromDay ? `Tanggal ${dsLong(from)} dijadikan ${stageName(to)}${what ? ` (${what} ikut pindah, cap diperbarui)` : ""}.`
+    : `Tahap ${pn(from)}% diganti menjadi ${pn(to)}%${what ? ` (${what} ikut pindah)` : ""}.`);
+  return keys.length + nv;
+}
 function addStageFromTab() {
   const n = parsePct($("tabAddIn").value);
   if (!Number.isFinite(n) || n <= 0 || n > 100) { toast("Isi angka persen lebih dari 0 sampai 100, boleh pakai koma (mis. 3,25)."); $("tabAddIn").focus(); return; }
@@ -1148,17 +1160,24 @@ function nextShot(p, st) {
 }
 let rvStage = null;
 try { const x = localStorage.getItem("kka-rvstage"); if (x != null) rvStage = +x; } catch (e) {}
-const rvSt = () => (rvStage != null && STAGES.includes(rvStage) ? rvStage : STAGES.includes(view) ? view : 0);
+const rvSt = () => (rvStage != null && (STAGES.includes(rvStage) || isDS(rvStage)) ? rvStage : fMode === "date" ? dsOf(Date.now()) : STAGES.includes(view) ? view : 0);
 const SHOT_ORDER = ["depan", "akses", "serong", "halaman", "dalam", "titik", "detail"];
 const shotRank = v => { const i = SHOT_ORDER.indexOf(v.shot); return i < 0 ? 99 : i; };
 const roomClips = (pid, st) => [...videos.entries()].filter(([, v]) => v.room === pid && v.st === st)
   .sort((a, b) => shotRank(a[1]) - shotRank(b[1]) || a[1].t - b[1].t);
-const rvFolder = st => `VIDEO_REVITSD_${pn(st)}`;
+const rvFolder = st => (isDS(st) ? `VIDEO_HARIAN/${dsIso(st)}` : `VIDEO_REVITSD_${pn(st)}`);
+const rvFolderP = st => (isDS(st) ? `VIDEO_HARIAN (polos)/${dsIso(st)}` : `VIDEO_REVITSD_${pn(st)} (polos)`);
 const rvName = (p, i, v, ver) => { const sh = shotOf(p, v);
   return `${two(i + 1)} - ${clean(p.nama)}${sh ? " - " + clean(sh.t) : ""}${ver === "polos" && v.plain ? " - polos" : ""}.${v.ext || "mp4"}`; };
 function renderRoomVid() {
   const st = rvSt();
-  $("rvStage").innerHTML = STAGES.map(x => `<option value="${x}">${esc(stageName(x))}</option>`).join("") + `<option value="__new">＋ Tahap baru (ketik persen)…</option>`;
+  // pilihan: per tanggal (hari ini + tanggal yang punya video) lalu per persen
+  const today = dsOf(Date.now()), days = [...new Set([today, ...[...videos.values()].filter(v => v.room && isDS(v.st)).map(v => v.st), ...(isDS(st) ? [st] : [])])].sort((a, b) => a - b);
+  const pctLabel = x => { const d = Object.entries(dayPct()).find(([, p]) => p === x); return `${stageName(x)}${d ? ` (tgl ${dsShort(-Number(d[0].replace(/-/g, "")))})` : ""}`; };
+  $("rvStage").innerHTML = `<optgroup label="Per tanggal">${days.map(x => `<option value="${x}">${x === today ? `Hari ini (${dsLong(x)})` : `Tanggal ${dsLong(x)}`}</option>`).join("")}</optgroup>`
+    + `<optgroup label="Per persen">${STAGES.map(x => `<option value="${x}">${esc(pctLabel(x))}</option>`).join("")}</optgroup>`
+    + `<option value="__new">＋ Tahap persen baru…</option>`;
+  $("rvToPct").hidden = !isDS(st);
   $("rvStage").value = String(st);
   $("rvFolder").textContent = rvFolder(st);
   let done = 0;
@@ -1193,6 +1212,21 @@ function rvAddStage() {
   toast(`Tahap ${pn(n)}% dipilih. Folder Drive: VIDEO_REVITSD_${pn(n)}. Tahap ini juga muncul di menu Foto.`);
 }
 $("rvNewOk").addEventListener("click", rvAddStage);
+// Tanggal → persen dari layar video (foto tanggal itu ikut pindah juga)
+$("rvToPct").addEventListener("click", () => { $("rvPctBox").hidden = false; $("rvPctIn").value = ""; $("rvPctIn").focus(); delete $("rvPctOk").dataset.armed; $("rvPctOk").textContent = "Simpan"; });
+$("rvPctX").addEventListener("click", () => { $("rvPctBox").hidden = true; });
+$("rvPctOk").addEventListener("click", async e => {
+  const from = rvSt(), to = parsePct($("rvPctIn").value), b = e.currentTarget;
+  if (!isDS(from)) return;
+  if (!Number.isFinite(to) || to <= 0 || to > 100) return toast("Isi angka persen lebih dari 0 sampai 100, boleh pakai koma (mis. 3,25).");
+  if (restamping) return toast("Tunggu proses yang sedang berjalan.");
+  const clash = STAGES.includes(to) ? [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).st === from).filter(k => { const q = parseKey(k); return photos.has(KEY(q.pid, q.ak, to)); }).length : 0;
+  if (clash && !b.dataset.armed) { b.dataset.armed = 1; b.textContent = `Ganti ${clash} foto di ${pn(to)}%? Ketuk lagi`; return; }
+  b.disabled = true;
+  await migrateStage(from, to, (i, n) => { b.textContent = `Memindahkan foto ${i}/${n}…`; });
+  rvStage = to; try { localStorage.setItem("kka-rvstage", to); } catch (er) {}
+  b.disabled = false; $("rvPctBox").hidden = true; renderRoomVid();
+});
 $("rvNewCancel").addEventListener("click", () => { $("rvNewBox").hidden = true; });
 $("rvNewIn").addEventListener("keydown", e => { if (e.key === "Enter") rvAddStage(); });
 /* ---------- Rekam dengan aplikasi Kamera bawaan HP ----------
@@ -1310,9 +1344,11 @@ function recordRoom(p, st) {
 }
 $("rvList").addEventListener("click", e => {
   const r = e.target.closest("[data-rvrec]"), sh = e.target.closest("[data-rvshare]"), pl = e.target.closest("[data-rvplay]");
-  if (r) { const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
+  const pastDay = () => isDS(rvSt()) && rvSt() !== dsOf(Date.now());
+  const PAST = "Ini tanggal yang sudah lewat. Rekaman baru bertanggal hari ini — pilih Tahap: Hari ini.";
+  if (r) { if (pastDay()) return toast(PAST); const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
   const nat = e.target.closest("[data-rvnat]"), go = e.target.closest("[data-natgo]");
-  if (nat) { const p = paket.find(x => x.id === nat.dataset.rvnat); if (p) natPanel(p, rvSt()); }
+  if (nat) { if (pastDay()) return toast(PAST); const p = paket.find(x => x.id === nat.dataset.rvnat); if (p) natPanel(p, rvSt()); }
   if (go) natInput.click();
   if (e.target.closest("[data-natx]")) { natPending = null; e.target.closest(".rvnat").remove(); }
   if (sh) {
@@ -2994,7 +3030,7 @@ async function cloudSync(manual) {
       const idx = Math.max(0, roomClips(v.room, v.st).findIndex(([kk]) => kk === k));
       const name = rvName(p, idx, v, "stamp");
       const meta = { name, appProperties: { shot: sv(v.shot), title: sv(v.title).slice(0, 90), st: sv(v.st) } };
-      const path = `VIDEO_REVITSD_${pn(v.st)}/${clean(p.nama)}`, pathP = `VIDEO_REVITSD_${pn(v.st)} (polos)/${clean(p.nama)}`;
+      const path = `${rvFolder(v.st)}/${clean(p.nama)}`, pathP = `${rvFolderP(v.st)}/${clean(p.nama)}`;
       for (const [id, pth] of [[v.gid, path], [v.gidP, pathP]]) if (id) {
         try { await GD.patch(id, meta); await GD.move(id, await F(pth)); } catch (e) { if (e.status !== 404) throw e; }
       }
@@ -3005,7 +3041,7 @@ async function cloudSync(manual) {
       if (v.room) {
         const p = paket.find(x => x.id === v.room);
         const idx = Math.max(0, roomClips(v.room, v.st).findIndex(([kk]) => kk === k));
-        path = `VIDEO_REVITSD_${pn(v.st)}/${clean(p.nama)}`; pathP = `VIDEO_REVITSD_${pn(v.st)} (polos)/${clean(p.nama)}`;
+        path = `${rvFolder(v.st)}/${clean(p.nama)}`; pathP = `${rvFolderP(v.st)}/${clean(p.nama)}`;
         name = rvName(p, idx, v, "stamp"); nameP = name;
       } else { path = "Video lainnya"; pathP = "Video lainnya/polos"; name = vidName(k); nameP = name.replace(/(\.\w+)$/, " - polos$1"); }
       const base = { kka: "file", npsn, kind: "video", k, t: sv(v.t), dur: sv(Math.round((v.dur || 0) * 10) / 10), title: sv(v.title).slice(0, 90),
