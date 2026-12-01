@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.30.0 · 2 Des 2026";
+const APP_VERSION = "2.31.0 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -646,7 +646,70 @@ function kegGroups(keys) {
   for (const k of keys) { const ph = photos.get(k), f = kegFolder(ph); if (!g.has(f)) g.set(f, []); g.get(f).push(k); }
   return [...g.entries()].sort((a, b) => Math.max(...b[1].map(k => photos.get(k).t)) - Math.max(...a[1].map(k => photos.get(k).t)));
 }
+/* ---------- Kalender dokumentasi ----------
+   Tiap tanggal menunjukkan jumlah foto kegiatan, foto ruangan, dan video yang diambil hari itu.
+   Hari sejak H1 (atau sejak dokumentasi pertama) sampai hari ini yang tidak punya foto/video ditandai merah. */
+let calMonth = null, calSel = null; // calMonth: Date tgl 1; calSel: "YYYY-MM-DD"
+const dKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+const BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+function calIndex() {
+  const ix = new Map(), add = (day, kind, k) => { if (!ix.has(day)) ix.set(day, { k: [], r: [], v: [] }); ix.get(day)[kind].push(k); };
+  for (const [k, ph] of photos) { if (!ph || !ph.t || ph.bad) continue; const q = parseKey(k);
+    if (q.keg) add(dKey(ph.t), "k", k); else if (paket.some(p => p.id === q.pid)) add(dKey(ph.t), "r", k); }
+  for (const [k, v] of videos) if (v && v.t && !v.report) add(dKey(v.t), "v", k);
+  return ix;
+}
+function renderCal() {
+  const ix = calIndex(), now = new Date(), today = dKey(now.getTime());
+  if (!calMonth) calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  $("calTitle").textContent = `${BULAN[m]} ${y}`;
+  // awal pemantauan: H1 bila diisi, selain itu tanggal dokumentasi pertama
+  const days = [...ix.keys()].sort(), startKey = profil.kegStart || days[0] || today;
+  const first = new Date(y, m, 1), lead = first.getDay(), nDays = new Date(y, m + 1, 0).getDate();
+  let html = HARI.map(d => `<b class="calwd">${d.slice(0, 3)}</b>`).join("") + "<span></span>".repeat(lead);
+  let hasDays = 0, emptyDays = 0;
+  for (let d = 1; d <= nDays; d++) {
+    const key = `${y}-${two(m + 1)}-${two(d)}`, it = ix.get(key), dow = (lead + d - 1) % 7;
+    const future = key > today, tracked = key >= startKey && !future;
+    const nk = it ? it.k.length : 0, nr = it ? it.r.length : 0, nv = it ? it.v.length : 0, any = nk + nr + nv;
+    const isEmpty = tracked && !any && key < today; // hari ini belum dihitung kosong
+    if (any && tracked) hasDays++; if (isEmpty) emptyDays++;
+    const cls = ["calc", key === today ? "today" : "", future ? "fut" : "", isEmpty ? "empty" : "", any ? "has" : "", dow === 0 ? "sun" : "", calSel === key ? "sel" : ""].filter(Boolean).join(" ");
+    html += `<button type="button" class="${cls}" data-cal="${key}" aria-label="${d} ${BULAN[m]}${any ? `: ${nk + nr} foto, ${nv} video` : isEmpty ? ": tidak ada dokumentasi" : ""}"><span class="n">${d}</span>
+      <span class="dots">${nk ? `<i class="d-k">${nk}</i>` : ""}${nr ? `<i class="d-r">${nr}</i>` : ""}${nv ? `<i class="d-v">${nv}</i>` : ""}</span></button>`;
+  }
+  $("calGrid").innerHTML = html;
+  $("calSum").textContent = hasDays + emptyDays ? `${hasDays} hari ada dokumentasi · ${emptyDays} hari kosong${profil.kegStart ? " (sejak H1)" : ""}` : "Belum ada dokumentasi di bulan ini.";
+  renderCalDay(ix);
+}
+function renderCalDay(ix) {
+  const box = $("calDay");
+  if (!calSel) { box.hidden = true; return; }
+  const [y, m, d] = calSel.split("-").map(Number), dt = new Date(y, m - 1, d), it = (ix || calIndex()).get(calSel) || { k: [], r: [], v: [] };
+  const h = hNum(dt.getTime()), thumbs = ks => `<div class="calth">${ks.sort((a, b) => photos.get(a).t - photos.get(b).t).map(k => `<button type="button" data-view-k="${esc(k)}"><img src="${photos.get(k).url}" alt=""></button>`).join("")}</div>`;
+  const groups = (ks, label) => { const g = new Map(); ks.forEach(k => { const L = label(k); if (!g.has(L)) g.set(L, []); g.get(L).push(k); }); return [...g]; };
+  let html = `<div class="caldh"><b>${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${h ? ` · H${h}` : ""}</b><button type="button" class="calnav" data-calx aria-label="Tutup">✕</button></div>`;
+  if (!it.k.length && !it.r.length && !it.v.length) html += `<p class="hint">Tidak ada foto atau video di tanggal ini.</p>`;
+  for (const [L, ks] of groups(it.k, k => photos.get(k).cap || "Kegiatan")) html += `<p class="calgl"><i class="d-k"></i>${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`;
+  for (const [L, ks] of groups(it.r, k => { const q = parseKey(k); return `${stageName(q.st)} · ${roomName(q.pid)}`; })) html += `<p class="calgl"><i class="d-r"></i>${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`;
+  if (it.v.length) html += `<p class="calgl"><i class="d-v"></i>Video <small>${it.v.length}</small></p><ul class="calvid">${it.v.map(k => { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room);
+    return `<li><button type="button" data-calvid="${esc(k)}">🎥 ${esc(p ? `${p.nama} · ${stageName(v.st || 0)}` : v.title || "Video")} <small>${jam(v.t)} · ${fmtDur(v.dur || 0)}</small></button></li>`; }).join("")}</ul>`;
+  box.innerHTML = html; box.hidden = false;
+}
+$("calPrev").addEventListener("click", () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() - 1, 1); renderCal(); });
+$("calNext").addEventListener("click", () => { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + 1, 1); renderCal(); });
+$("calSec").addEventListener("click", e => {
+  const c = e.target.closest("[data-cal]"), x = e.target.closest("[data-calx]"), v = e.target.closest("[data-calvid]"), vk = e.target.closest("[data-view-k]");
+  if (vk) { openViewer(vk.dataset.viewK); return; }
+  if (c) { calSel = calSel === c.dataset.cal ? null : c.dataset.cal; renderCal(); if (calSel) setTimeout(() => $("calDay").scrollIntoView({ behavior: "smooth", block: "nearest" }), 30); }
+  if (x) { calSel = null; renderCal(); }
+  if (v) { goScreen("video"); setTimeout(() => { const el = document.querySelector(`[data-vkey="${CSS.escape(v.dataset.calvid)}"], [data-rvplay="${CSS.escape(v.dataset.calvid)}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80); }
+});
+
 function renderKeg() {
+  renderCal();
   const keys = kegKeys();
   renderKegChips(); renderKegLoc(); renderKegDay();
   $("kegList").innerHTML = keys.length ? kegGroups(keys).map(([f, ks]) => `<section class="keggroup">

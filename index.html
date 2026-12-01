@@ -75,6 +75,13 @@
 
   <!-- ===== Layar: Kegiatan ===== -->
   <section class="screen" id="scrKeg" hidden>
+    <section class="card-s cal" id="calSec" aria-labelledby="calTitle">
+      <div class="calhead"><button type="button" class="calnav" id="calPrev" aria-label="Bulan sebelumnya">‹</button><h2 id="calTitle"></h2><button type="button" class="calnav" id="calNext" aria-label="Bulan berikutnya">›</button></div>
+      <p class="calsum" id="calSum"></p>
+      <div class="calgrid" id="calGrid"></div>
+      <div class="calleg"><span><i class="d-k"></i>Foto kegiatan</span><span><i class="d-r"></i>Foto ruangan</span><span><i class="d-v"></i>Video</span><span><i class="d-x"></i>Tidak ada dokumentasi</span></div>
+      <div class="calday" id="calDay" hidden></div>
+    </section>
     <section class="card-s" id="kegSec" aria-labelledby="hKeg">
       <h2 id="hKeg">Foto kegiatan</h2>
       <label class="f">Keterangan kegiatan<input type="text" id="kegCap" list="kegCapList" placeholder="Pilih atau ketik, mis. Pekerjaan atap" autocomplete="off"></label>
