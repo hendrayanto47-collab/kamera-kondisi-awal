@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.31.1 · 2 Des 2026";
+const APP_VERSION = "2.31.2 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -692,7 +692,7 @@ function renderCalDay(ix) {
   const groups = (ks, label) => { const g = new Map(); ks.forEach(k => { const L = label(k); if (!g.has(L)) g.set(L, []); g.get(L).push(k); }); return [...g]; };
   let html = `<div class="caldh"><b>${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${h ? ` · H${h}` : ""}</b><button type="button" class="calnav" data-calx aria-label="Tutup">✕</button></div>`;
   if (!it.k.length && !it.r.length && !it.v.length) html += `<p class="hint">Tidak ada foto atau video di tanggal ini.</p>`;
-  for (const [L, ks] of groups(it.k, k => photos.get(k).cap || "Kegiatan")) html += `<p class="calgl"><i class="d-k"></i>${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`;
+  if (it.k.length) html += `<p class="calgl"><i class="d-k"></i>Foto kegiatan <small>${it.k.length} foto — tampil di daftar bawah</small></p>`;
   for (const [L, ks] of groups(it.r, k => { const q = parseKey(k); return `${stageName(q.st)} · ${roomName(q.pid)}`; })) html += `<p class="calgl"><i class="d-r"></i>${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`;
   if (it.v.length) html += `<p class="calgl"><i class="d-v"></i>Video <small>${it.v.length}</small></p><ul class="calvid">${it.v.map(k => { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room);
     return `<li><button type="button" data-calvid="${esc(k)}">🎥 ${esc(p ? `${p.nama} · ${stageName(v.st || 0)}` : v.title || "Video")} <small>${jam(v.t)} · ${fmtDur(v.dur || 0)}</small></button></li>`; }).join("")}</ul>`;
@@ -703,15 +703,24 @@ $("calNext").addEventListener("click", () => { calMonth = new Date(calMonth.getF
 $("calSec").addEventListener("click", e => {
   const c = e.target.closest("[data-cal]"), x = e.target.closest("[data-calx]"), v = e.target.closest("[data-calvid]"), vk = e.target.closest("[data-view-k]");
   if (vk) { openViewer(vk.dataset.viewK); return; }
-  if (c) { calSel = calSel === c.dataset.cal ? null : c.dataset.cal; renderCal(); if (calSel) setTimeout(() => $("calDay").scrollIntoView({ behavior: "smooth", block: "nearest" }), 30); }
-  if (x) { calSel = null; renderCal(); }
+  if (c) { calSel = c.dataset.cal; kegAll = false; render(); setTimeout(() => $("calDay").scrollIntoView({ behavior: "smooth", block: "nearest" }), 30); }
+  if (x) { calSel = null; kegAll = true; render(); }
   if (v) { goScreen("video"); setTimeout(() => { const el = document.querySelector(`[data-vkey="${CSS.escape(v.dataset.calvid)}"], [data-rvplay="${CSS.escape(v.dataset.calvid)}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80); }
 });
 
+/* Daftar foto kegiatan mengikuti tanggal yang dipilih di kalender (bawaan: hari ini).
+   "Semua tanggal" menampilkan seluruh foto seperti sebelumnya. */
+let kegAll = false;
+function kegShownKeys() { return kegAll || !calSel ? kegKeys() : kegKeys().filter(k => dKey(photos.get(k).t) === calSel); }
 function renderKeg() {
+  if (!kegAll && !calSel) calSel = dKey(Date.now());
   renderCal();
-  const keys = kegKeys();
+  const keys = kegShownKeys(), today = dKey(Date.now());
   renderKegChips(); renderKegLoc(); renderKegDay();
+  { const head = $("kegListHead");
+    if (kegAll || !calSel) head.innerHTML = `<b>📁 Semua tanggal</b><small>${keys.length} foto kegiatan</small><button class="btn" type="button" data-kegday>📅 Hari ini saja</button>`;
+    else { const [y, m, d] = calSel.split("-").map(Number), dt = new Date(y, m - 1, d), h = hNum(dt.getTime());
+      head.innerHTML = `<b>📅 ${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${calSel === today ? " (hari ini)" : ""}${h ? ` · H${h}` : ""}</b><small>${keys.length} foto kegiatan</small><button class="btn ghost" type="button" data-kegall>Semua tanggal</button>`; } }
   $("kegList").innerHTML = keys.length ? kegGroups(keys).map(([f, ks]) => `<section class="keggroup">
     <div class="keghead advbox"><b>📁 ${esc(f)}</b><small>${ks.length} foto</small>
       <button class="btn adv" type="button" data-kegshare="${esc(f)}">Unggah ke Drive</button>
@@ -724,13 +733,18 @@ function renderKeg() {
     return `<figure class="kegitem"><button type="button" class="shot has" data-view-k="${esc(k)}" aria-label="Lihat ${esc(ph.cap || "foto kegiatan")}">
       <img src="${ph.url}" alt="">${ph.bad ? '<span class="badph">Foto rusak — hapus lalu impor ulang</span>' : ""}${ph.up || ph.gs ? '<span class="sync ok">✓ Drive</span>' : ""}${ph.gal ? '<span class="galmark">📥 Galeri</span>' : ""}${ph && ph.orig && !ph.raw ? `<span class="v2mark" title="Tersimpan dengan stamp dan tanpa stamp">2 versi</span>` : ""}</button>
       <figcaption>${ph.room ? `<b class="kroom">${esc(roomName(ph.room))} · ${esc(kegAngle(ph))}</b>` : ""}<small>${tgl(ph.t)} ${jam(ph.t)}${ph.away ? " · 📍 luar sekolah" : ""}</small></figcaption></figure>`;
-  }).join("")}</div></section>`).join("") : `<p class="hint">Belum ada foto kegiatan. Pilih atau ketik keterangan di atas, lalu ketuk <b>Ambil foto kegiatan</b>.</p>`;
+  }).join("")}</div></section>`).join("") : kegAll || !calSel ? `<p class="hint">Belum ada foto kegiatan. Pilih atau ketik keterangan di atas, lalu ketuk <b>Ambil foto kegiatan</b>.</p>`
+    : `<p class="hint">Belum ada foto kegiatan di tanggal ini. Ketuk tanggal lain di kalender, atau <b>Semua tanggal</b>.</p>`;
   $("tCount").textContent = keys.length; $("tOf").hidden = true; $("tUnit").textContent = "foto kegiatan";
   $("tBar").style.width = keys.length ? "100%" : "0";
   $("zipBtn").disabled = !keys.length; $("zipPlainBtn").disabled = !keys.length; $("shareAllBtn").disabled = !keys.length; $("galAllBtn").disabled = !keys.length; $("galPlainBtn").disabled = !keys.length; renderShareBtn();
   $("dockMsg").textContent = keys.length ? `${keys.length} foto kegiatan. Ketuk Unggah ke Drive untuk mengirim semuanya.`
     : "Foto kegiatan: rapat, pekerjaan berlangsung, material datang, serah terima.";
 }
+document.addEventListener("click", e => {
+  if (e.target.closest("[data-kegall]")) { kegAll = true; calSel = null; render(); }
+  if (e.target.closest("[data-kegday]")) { kegAll = false; calSel = dKey(Date.now()); calMonth = null; render(); }
+});
 /* ---------- Nomor hari pekerjaan (H1, H2, …) otomatis dari tanggal mulai ---------- */
 const H_RE = /^H\s?(\d+)\s+(.+)$/i;
 const dayStart = ms => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -2597,7 +2611,7 @@ $("vDel").onclick = () => {
 
 /* ZIP: Foto Kondisi Awal - <Sekolah>/<Nama paket>/<tanggal jam - paket - sudut>.jpg */
 function viewKeys() {
-  if (screen === "kegiatan") return kegKeys();
+  if (screen === "kegiatan") return kegShownKeys();
   const out = [];
   for (const p of paket) for (const a of ALL_ANGLES) { const k = KEY(p.id, a.k, view); if (photos.has(k)) out.push(k); }
   return out;
