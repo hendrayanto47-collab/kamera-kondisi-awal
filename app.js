@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.31.2 · 2 Des 2026";
+const APP_VERSION = "2.32.0 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -54,13 +54,26 @@ function parseKey(k) {
 // Persen boleh desimal (mis. 3,25). Kunci internal memakai titik ("@3.25|…"), tampilan memakai koma.
 const pn = st => String(st).replace(".", ",");
 const parsePct = v => { const n = Number(String(v).trim().replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
-const stageTag = st => (st === 0 ? "KONDISI AWAL 0%" : st === 100 ? "PROGRES 100% (SELESAI)" : `PROGRES ${pn(st)}%`);
-const stageName = st => (st === 0 ? "Kondisi Awal 0%" : st === 100 ? "Progres 100% (Selesai)" : `Progres ${pn(st)}%`);
+/* Tahap "per tanggal": foto harian yang belum diberi persen. Nomor tahapnya negatif: -YYYYMMDD
+   (mis. 14 Nov 2026 → -20261114), jadi tidak bercampur dengan tahap persen 0–100. */
+const isDS = st => st < 0;
+const dsOf = ms => { const d = new Date(ms); return -(d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()); };
+const dsDate = st => { const n = -st; return new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100); };
+const dsIso = st => { const d = dsDate(st); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const BLN3 = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const dsShort = st => { const d = dsDate(st); return `${d.getDate()} ${BLN3[d.getMonth()]}`; };
+const dsLong = st => { const d = dsDate(st); return `${d.getDate()} ${BLN3[d.getMonth()]} ${d.getFullYear()}`; };
+const stShort = st => (isDS(st) ? dsShort(st) : pn(st) + "%"); // label singkat: "14 Nov" atau "32%"
+const stageTag = st => (isDS(st) ? "DOKUMENTASI HARIAN" : st === 0 ? "KONDISI AWAL 0%" : st === 100 ? "PROGRES 100% (SELESAI)" : `PROGRES ${pn(st)}%`);
+const stageName = st => (isDS(st) ? `Foto tanggal ${dsLong(st)}` : st === 0 ? "Kondisi Awal 0%" : st === 100 ? "Progres 100% (Selesai)" : `Progres ${pn(st)}%`);
+// Tampilan menu Foto: per tanggal (bawaan) atau per persen
+let fMode = "date";
+try { const fm = localStorage.getItem("kka-fmode"); if (fm === "pct") fMode = "pct"; } catch (e) {}
 let view = 0;          // tahap yang sedang dibuka di layar Foto
 let screen = "foto";   // foto | kegiatan | video | atur
 try {
   const v = localStorage.getItem("kka-view");
-  if (v === "keg") screen = "kegiatan"; else if (STAGES.includes(+v)) view = +v;
+  if (v === "keg") screen = "kegiatan"; else if (STAGES.includes(+v) || (+v < 0 && Number.isFinite(+v))) view = +v;
   const sc = localStorage.getItem("kka-screen");
   if (["foto", "kegiatan", "video", "atur"].includes(sc)) screen = sc;
 } catch (e) {}
@@ -455,7 +468,8 @@ $("stgChips").addEventListener("click", e => {
 /* ---------- Ubah angka persen sebuah tahap (mis. 4% → 5%) ----------
    Foto & video tahap itu ikut pindah: kunci baru, cap dicetak ulang dengan persen baru, folder Drive ikut pindah. */
 $("stgEditBtn").addEventListener("click", () => {
-  $("stgEditFrom").textContent = view + "%"; $("stgEditIn").value = view; $("stgEditBox").hidden = false; $("stgEditIn").focus(); $("stgEditIn").select();
+  $("stgEditFrom").textContent = isDS(view) ? dsLong(view) : view + "%"; $("stgEditIn").value = isDS(view) ? "" : view;
+  delete $("stgEditOk").dataset.armed; $("stgEditBox").hidden = false; $("stgEditIn").focus(); $("stgEditIn").select();
 });
 $("stgEditX").addEventListener("click", () => { $("stgEditBox").hidden = true; });
 $("stgEditDel").addEventListener("click", e => {
@@ -472,9 +486,15 @@ $("stgEditOk").addEventListener("click", async e => {
   const from = view, to = parsePct($("stgEditIn").value);
   if (!Number.isFinite(to) || to <= 0 || to > 100) return toast("Isi angka persen lebih dari 0 sampai 100, boleh pakai koma (mis. 3,25).");
   if (to === from) { $("stgEditBox").hidden = true; return; }
-  if (STAGES.includes(to)) return toast(`Tahap ${pn(to)}% sudah ada. Pilih angka lain, atau hapus tahap ${pn(to)}% dulu bila kosong.`);
+  const fromDay = isDS(from);
+  // tanggal → persen yang sudah ada: boleh, foto di sudut yang sama di tahap itu diganti (minta ketuk dua kali)
+  if (STAGES.includes(to) && !fromDay) return toast(`Tahap ${pn(to)}% sudah ada. Pilih angka lain, atau hapus tahap ${pn(to)}% dulu bila kosong.`);
+  if (fromDay && STAGES.includes(to) && !e.currentTarget.dataset.armed) {
+    const clash = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).st === from).filter(k => { const q = parseKey(k); return photos.has(KEY(q.pid, q.ak, to)); }).length;
+    if (clash) { e.currentTarget.dataset.armed = 1; e.currentTarget.textContent = `Ganti ${clash} foto di ${pn(to)}%? Ketuk lagi`; return; }
+  }
   if (restamping) return toast("Tunggu proses cetak ulang yang sedang berjalan.");
-  const b = e.currentTarget; b.disabled = true; restamping = true;
+  const b = e.currentTarget; b.disabled = true; restamping = true; delete b.dataset.armed;
   const keys = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).st === from);
   let i = 0;
   for (const k of keys) {
@@ -489,16 +509,21 @@ $("stgEditOk").addEventListener("click", async e => {
       URL.revokeObjectURL(ph.url);
       rec = { ...rec, blob: res.blob, sv: res.sv, url: URL.createObjectURL(res.blob) };
     } catch (er) {}
+    const old = photos.get(nk); if (old) { if (old.gid) cloudForget(old); URL.revokeObjectURL(old.url); }
     photos.delete(k); dbPut(k, null); photos.set(nk, rec); persist(nk);
   }
   for (const [k, v] of videos) if (v.st === from) {
     v.st = to; if (v.title) v.title = v.title.replace(stageName(from), stageName(to)); if (v.gid) v.metaDirty = true; persistVid(k);
   }
-  STAGES = [...STAGES.filter(x => x !== from), to].sort((a, c) => a - c); saveStages(); saveState();
+  STAGES = [...new Set([...STAGES.filter(x => x !== from), to])].sort((a, c) => a - c); saveStages();
+  if (fromDay) profil.dayPct = { ...dayPct(), [dsIso(from)]: to };
+  else if (profil.dayPct) for (const [d, p] of Object.entries(profil.dayPct)) if (p === from) profil.dayPct[d] = to;
+  saveState();
   view = to; try { localStorage.setItem("kka-view", String(to)); } catch (er) {}
   restamping = false; b.disabled = false; b.textContent = "Simpan"; $("stgEditBox").hidden = true;
   renderStageEd(); render(); cloudSoon(1500);
-  toast(`Tahap ${pn(from)}% diganti menjadi ${pn(to)}%${keys.length ? ` (${keys.length} foto ikut pindah & cap diperbarui)` : ""}.`);
+  toast(fromDay ? `Foto tanggal ${dsLong(from)} dijadikan ${stageName(to)}${keys.length ? ` (${keys.length} foto, cap diperbarui)` : ""}.`
+    : `Tahap ${pn(from)}% diganti menjadi ${pn(to)}%${keys.length ? ` (${keys.length} foto ikut pindah & cap diperbarui)` : ""}.`);
 });
 function addStageFromTab() {
   const n = parsePct($("tabAddIn").value);
@@ -526,18 +551,51 @@ const inPaket = k => { const q = parseKey(k); return !q.keg && paket.some(p => p
 const kegKeys = () => [...photos.keys()].filter(k => k.startsWith("#keg|")).sort((x, y) => photos.get(y).t - photos.get(x).t);
 function stageKeys(st) { return [...photos.keys()].filter(k => { const q = parseKey(k); return !q.keg && q.st === st && inPaket(k); }); }
 
+// Tanggal yang punya foto harian (belum dipersenkan), urut lama → baru, selalu termasuk hari ini
+function dateStages() {
+  const set = new Set([dsOf(Date.now())]);
+  for (const k of photos.keys()) { if (k.startsWith("#")) continue; const q = parseKey(k); if (isDS(q.st) && inPaket(k)) set.add(q.st); }
+  return [...set].sort((a, b) => b - a); // -20261114 > -20261202 → lama dulu
+}
+const dayPct = () => (profil.dayPct && typeof profil.dayPct === "object" ? profil.dayPct : {});
 function renderTabs() {
   const cnt = st => paket.reduce((s, p) => s + reqCount(p, st), 0);
   const totalOf = st => paket.reduce((s, p) => s + reqAngles(p, st).length, 0);
-  $("tabs").classList.toggle("scroll", STAGES.length > 5);
-  $("tabs").style.gridTemplateColumns = STAGES.length > 5 ? "" : `repeat(${STAGES.length + 1},minmax(0,1fr))`;
-  $("tabs").innerHTML = STAGES.map(st => {
+  const modeBtn = `<button type="button" class="tab tabmode" id="tabMode" aria-label="Ganti tampilan">${fMode === "date" ? "<b>%</b><small>persen</small>" : "<b>📅</b><small>tanggal</small>"}</button>`;
+  if (fMode === "date") {
+    if (!isDS(view) && !Object.values(dayPct()).includes(view)) view = dsOf(Date.now());
+    // tanggal yang sudah dijadikan persen tetap tampil sebagai tab "14 Nov = 32%"
+    const done = Object.entries(dayPct()).map(([iso, pct]) => ({ ds: -Number(iso.replace(/-/g, "")), pct })).filter(x => STAGES.includes(x.pct));
+    // tahap persen lama yang berisi foto juga tampil, di tanggal foto pertamanya (mis. "21 Nov = 3,5%")
+    for (const st of STAGES) { if (done.some(x => x.pct === st)) continue; const ks = stageKeys(st); if (!ks.length) continue;
+      done.push({ ds: dsOf(Math.min(...ks.map(k => photos.get(k).t || Date.now()))), pct: st }); }
+    const items = [...dateStages().map(ds => ({ ds })), ...done].sort((a, b) => b.ds - a.ds || (a.pct ?? -1) - (b.pct ?? -1));
+    const today = dsOf(Date.now());
+    $("tabs").classList.add("scroll"); $("tabs").style.gridTemplateColumns = "";
+    $("tabs").innerHTML = modeBtn + items.map(x => {
+      if (x.pct != null) return `<button type="button" role="tab" data-view="${x.pct}" class="tab${view === x.pct ? " on" : ""}"><b>${dsShort(x.ds)}</b><small>= ${pn(x.pct)}%</small></button>`;
+      const n = stageKeys(x.ds).length;
+      return `<button type="button" role="tab" data-view="${x.ds}" class="tab${view === x.ds ? " on" : ""}"><b>${x.ds === today ? "Hari ini" : dsShort(x.ds)}</b><small>${n} foto</small></button>`;
+    }).join("");
+    setTimeout(() => { const on = $("tabs").querySelector(".tab.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }, 0);
+    return;
+  }
+  if (isDS(view)) view = 0;
+  $("tabs").classList.toggle("scroll", STAGES.length > 4);
+  $("tabs").style.gridTemplateColumns = STAGES.length > 4 ? "" : `repeat(${STAGES.length + 2},minmax(0,1fr))`;
+  $("tabs").innerHTML = modeBtn + STAGES.map(st => {
     const n = cnt(st), total = totalOf(st);
     return `<button type="button" role="tab" data-view="${st}" aria-selected="${view === st}" class="tab${view === st ? " on" : ""}${n === total && total ? " full" : ""}">
       <b>${pn(st)}%</b><small>${n}/${total}</small></button>`;
   }).join("") + `<button type="button" class="tab tabadd" id="tabAdd" aria-label="Tambah tahap persen"><b>+</b><small>persen</small></button>`;
 }
 $("tabs").addEventListener("click", e => {
+  if (e.target.closest("#tabMode")) {
+    fMode = fMode === "date" ? "pct" : "date"; try { localStorage.setItem("kka-fmode", fMode); } catch (er) {}
+    view = fMode === "date" ? dsOf(Date.now()) : 0; render();
+    toast(fMode === "date" ? "Tampilan per tanggal. Foto hari ini masuk tab Hari ini; nanti bisa dijadikan persen." : "Tampilan per persen.");
+    return;
+  }
   if (e.target.closest("#tabAdd")) { // ketik persen sendiri, mis. 37
     const t = $("tabAdd");
     t.outerHTML = `<span class="tab tabadd on" id="tabAddBox"><input type="text" inputmode="decimal" id="tabAddIn" placeholder="mis. 3,25" aria-label="Persen tahap baru"><button type="button" id="tabAddOk">OK</button></span>`;
@@ -578,6 +636,7 @@ function render() {
   document.body.dataset.screen = sc;
   if (sc === "foto") { renderTabs(); $("eyebrowStage").textContent = stageName(view); renderPaket(view); }
   $("stgEditBtn").hidden = sc !== "foto" || !view; if (sc !== "foto" || !view) $("stgEditBox").hidden = true;
+  if (sc === "foto") { $("stgEditBtn").textContent = isDS(view) ? "🏷️ Jadikan persen" : "✏️ Ubah %"; $("stgEditDel").hidden = isDS(view); }
   if (sc === "kegiatan") { $("eyebrowStage").textContent = "Dokumentasi kegiatan"; renderKeg(); }
   if (sc === "video") renderVid();
   if (sc === "unggah") renderUp();
@@ -624,12 +683,13 @@ function renderPaket(st) {
   const total = paket.reduce((s, p) => s + reqAngles(p, st).length, 0);
   const cnt = paket.reduce((s, p) => s + reqCount(p, st), 0);
   const anyPhoto = stageKeys(st).length > 0;
-  $("tCount").textContent = cnt; $("tOf").hidden = false; $("tTotal").textContent = total; $("tUnit").textContent = `foto wajib ${pn(st)}%`;
+  $("tCount").textContent = cnt; $("tOf").hidden = false; $("tTotal").textContent = total; $("tUnit").textContent = isDS(st) ? `foto · ${dsLong(st)}` : `foto wajib ${pn(st)}%`;
   $("tBar").style.width = total ? (cnt / total) * 100 + "%" : "0";
   $("zipBtn").disabled = !anyPhoto; $("zipPlainBtn").disabled = !anyPhoto; $("shareAllBtn").disabled = !anyPhoto; $("galAllBtn").disabled = !anyPhoto; $("galPlainBtn").disabled = !anyPhoto; renderShareBtn();
   const kurang = paket.filter(p => reqCount(p, st) < reqAngles(p, st).length).length;
   $("dockMsg").textContent = !profil.nama
     ? "Isi dulu nama sekolah dan NPSN, lalu ketuk kotak foto untuk membuka kamera."
+    : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, samping, belakang, dalam). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
     : !anyPhoto ? (st ? `Tahap ${pn(st)}%: foto wajib Tampak Depan, Samping, Belakang, dan Dalam Ruangan. Foto 0% tampil samar di kamera sebagai acuan bila ada.` : "Ketuk kotak foto untuk membuka kamera. Foto langsung diberi cap identitas.")
     : kurang ? `${stageName(st)}: ${kurang} menu paket belum lengkap foto wajibnya.`
     : `${stageName(st)} lengkap. Ketuk Unggah ke Drive.`;
@@ -879,7 +939,7 @@ function openCamera(k, cap) {
     samping: "Seluruh dinding samping dari ujung ke ujung, beserta atap, masuk bingkai.",
   };
   KKACam.open({
-    title: `${a.l.toUpperCase()} — ${p.nama.toUpperCase()} · ${pn(st)}%`,
+    title: `${a.l.toUpperCase()} — ${p.nama.toUpperCase()} · ${stShort(st)}`,
     sub: ref ? "Foto 0% tampil samar: samakan posisi bangunan dengan foto itu." : (SUB[a.k] || ""),
     corner: !ref && (a.k === "serongkanan" || a.k === "serongkiri"),
     room: a.k === "ruang",
@@ -938,8 +998,12 @@ $("list").addEventListener("click", e => {
   if (gl) { galTarget = gl.dataset.gal; $("galPick").click(); return; }
   if (sh) { const p = paket.find(x => x.id === sh.dataset.share); return shareKeys(slotsFor(p, view).map(a => KEY(p.id, a.k, view)).filter(k => photos.has(k)), `${p.nama} · ${stageName(view)}`); }
   if (g) return showGuide(g.dataset.guide, false);
-  if (r) return openShoot(r.dataset.retake);
-  if (s) { photos.has(s.dataset.shoot) ? openViewer(s.dataset.shoot) : openShoot(s.dataset.shoot); return; }
+  // tab tanggal yang sudah lewat: kamera akan memberi tanggal hari ini, jadi arahkan ke Galeri
+  const pastDay = k => { const q = parseKey(k); return isDS(q.st) && q.st !== dsOf(Date.now()); };
+  if (r) { if (pastDay(r.dataset.retake)) return toast("Ini tab tanggal yang sudah lewat. Foto dari kamera bertanggal hari ini — pakai tab Hari ini, atau Galeri untuk foto lama."); return openShoot(r.dataset.retake); }
+  if (s) { if (photos.has(s.dataset.shoot)) return openViewer(s.dataset.shoot);
+    if (pastDay(s.dataset.shoot)) return toast("Ini tab tanggal yang sudah lewat. Foto dari kamera bertanggal hari ini — pakai tab Hari ini, atau Galeri untuk foto lama.");
+    openShoot(s.dataset.shoot); return; }
   if (d) {
     const id = d.dataset.del, n = paketPhotoKeys(id).length;
     if (d.dataset.armed) { trashPaket(id); }
@@ -1084,7 +1148,7 @@ function nextShot(p, st) {
 }
 let rvStage = null;
 try { const x = localStorage.getItem("kka-rvstage"); if (x != null) rvStage = +x; } catch (e) {}
-const rvSt = () => (rvStage != null && STAGES.includes(rvStage) ? rvStage : view);
+const rvSt = () => (rvStage != null && STAGES.includes(rvStage) ? rvStage : STAGES.includes(view) ? view : 0);
 const SHOT_ORDER = ["depan", "akses", "serong", "halaman", "dalam", "titik", "detail"];
 const shotRank = v => { const i = SHOT_ORDER.indexOf(v.shot); return i < 0 ? 99 : i; };
 const roomClips = (pid, st) => [...videos.entries()].filter(([, v]) => v.room === pid && v.st === st)
@@ -2502,7 +2566,7 @@ function fname(k) {
   const q = parseKey(k), ph = photos.get(k);
   if (q.keg) return `${tgl(ph.t)} ${jam(ph.t)}.${two(new Date(ph.t).getSeconds())} - ${ph.room ? "" : "Kegiatan - "}${clean(ph.cap || "Kegiatan")}${ph.room ? ` - ${clean(roomName(ph.room))} - ${kegAngle(ph)}` : ""}.jpg`;
   const p = paket.find(x => x.id === q.pid), a = angleOf(q.ak, q.st);
-  return `${tgl(ph.t)} ${jam(ph.t)} - ${clean(p.nama)} - ${a.l}${q.st ? " - " + pn(q.st) + "%" : ""}.jpg`;
+  return `${tgl(ph.t)} ${jam(ph.t)} - ${clean(p.nama)} - ${a.l}${q.st && !isDS(q.st) ? " - " + pn(q.st) + "%" : ""}.jpg`;
 }
 /* ---------- Simpan ke galeri HP ----------
    iPhone/iPad: lewat menu Bagikan → "Simpan Gambar/Video" (masuk ke app Foto); maks. 10 file per kali.
@@ -2619,7 +2683,7 @@ function viewKeys() {
 // plain: versi tanpa stamp (foto asli). Foto galeri yang disimpan apa adanya (raw) ikut sebagaimana aslinya.
 async function makeViewZip(plain) {
   const rootName = (screen === "kegiatan" ? `Foto Kegiatan - ${clean(profil.nama || "Sekolah")}`
-    : view === 0 ? `Foto Kondisi Awal - ${clean(profil.nama || "Sekolah")}` : `Foto Progres ${pn(view)}% - ${clean(profil.nama || "Sekolah")}`) + (plain ? " (tanpa stamp)" : "");
+    : view === 0 ? `Foto Kondisi Awal - ${clean(profil.nama || "Sekolah")}` : isDS(view) ? `Foto ${dsIso(view)} - ${clean(profil.nama || "Sekolah")}` : `Foto Progres ${pn(view)}% - ${clean(profil.nama || "Sekolah")}`) + (plain ? " (tanpa stamp)" : "");
   const entries = []; let first = Infinity, miss = 0, asis = 0;
   for (const k of viewKeys()) {
     const ph = photos.get(k), q = parseKey(k);
@@ -2732,7 +2796,7 @@ function applyRemoteState(j) {
   cloudApplying = true;
   try {
     if (Array.isArray(j.paket) && j.paket.length) paket = j.paket;
-    if (Array.isArray(j.stages) && j.stages.length) { STAGES = j.stages; saveStages(); }
+    if (Array.isArray(j.stages) && j.stages.length) { STAGES = j.stages.filter(n => n >= 0); saveStages(); }
     if (j.profil) profil = { ...profil, ...j.profil };
     saveState();
     for (const [id, k] of Object.entries(fmap)) $(id).value = profil[k] || "";
@@ -2893,7 +2957,7 @@ async function cloudSync(manual) {
     const tick = () => { cloudProg = `Mengirim ke Drive… ${up}/${total}`; renderCloud(); };
     async function upPhoto(k, ph) {
       const q = parseKey(k);
-      const path = q.keg ? `Kegiatan/${kegFolder(ph)}${kegSub(ph)}` : `FOTO_REVITSD_${pn(q.st)}/${clean(paket.find(p => p.id === q.pid).nama)}`;
+      const path = q.keg ? `Kegiatan/${kegFolder(ph)}${kegSub(ph)}` : isDS(q.st) ? `FOTO_HARIAN/${dsIso(q.st)}/${clean(paket.find(p => p.id === q.pid).nama)}` : `FOTO_REVITSD_${pn(q.st)}/${clean(paket.find(p => p.id === q.pid).nama)}`;
       const props = { kka: "file", npsn, kind: "photo", k, t: sv(ph.t), lat: sv(ph.lat), lng: sv(ph.lng), acc: sv(ph.acc), sv: sv(ph.sv), cap: sv(ph.cap).slice(0, 90), gp: path.slice(0, 100), aw: ph.away ? "1" : "", raw: ph.raw ? "1" : "", room: sv(ph.room), ak: sv(ph.ak) };
       const meta = { name: fname(k), appProperties: props };
       let r = null;
@@ -2913,7 +2977,7 @@ async function cloudSync(manual) {
     /* Versi tanpa stamp ikut dikirim agar aman dan bisa diunduh dari HP lain:
        foto persen → "FOTO_REVITSD_<persen> (tanpa stamp)/<ruang>", foto kegiatan → "Kegiatan (tanpa stamp)/<judul>" */
     const plainPath = (k, ph) => { const q = parseKey(k); if (q.keg) return `Kegiatan (tanpa stamp)/${kegFolder(ph)}${kegSub(ph)}`;
-      const p = paket.find(x => x.id === q.pid); return p ? `FOTO_REVITSD_${pn(q.st)} (tanpa stamp)/${clean(p.nama)}` : null; };
+      const p = paket.find(x => x.id === q.pid); return p ? (isDS(q.st) ? `FOTO_HARIAN (tanpa stamp)/${dsIso(q.st)}/${clean(p.nama)}` : `FOTO_REVITSD_${pn(q.st)} (tanpa stamp)/${clean(p.nama)}`) : null; };
     async function upPlain(k, ph, props, content) {
       if (!ph.orig || ph.raw) return;
       const pathP = plainPath(k, ph); if (!pathP) return;
@@ -3102,7 +3166,7 @@ renderStageEd(); render(); renderCloud();
 openDb().then(async d => {
   idb = d; await dbLoad();
   // Tahap yang masih punya foto tidak boleh hilang dari daftar
-  const used = [...photos.keys()].map(parseKey).filter(q => !q.keg).map(q => q.st);
+  const used = [...photos.keys()].map(parseKey).filter(q => !q.keg && !isDS(q.st)).map(q => q.st);
   const merged = [...new Set([...STAGES, ...used])].sort((a, b) => a - b);
   if (merged.length !== STAGES.length) { STAGES = merged; saveStages(); }
   renderStageEd(); render(); renderCloud();
