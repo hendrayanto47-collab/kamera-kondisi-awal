@@ -84,9 +84,10 @@
     </section>
     <section class="card-s" id="kegSec" aria-labelledby="hKeg">
       <h2 id="hKeg">Foto kegiatan</h2>
-      <label class="f">Keterangan kegiatan<input type="text" id="kegCap" list="kegCapList" placeholder="Pilih atau ketik, mis. Pekerjaan atap" autocomplete="off"></label>
+<label class="f">Kegiatan<div class="kegchips" id="kegChips"></div></label>
+            <label class="f">…atau ketik sendiri<input type="text" id="kegCap" list="kegCapList" placeholder="mis. Pekerjaan atap" autocomplete="off"></label>
       <datalist id="kegCapList"></datalist>
-      <div class="kegchips" id="kegChips" aria-label="Pilih kegiatan"></div>
+      
       <div class="kegday simplehide">
         <label class="f">Hari pertama pekerjaan (H1)<input type="date" id="kegStart"></label>
         <p class="hint" id="kegHInfo"></p>

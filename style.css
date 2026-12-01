@@ -493,3 +493,4 @@ body{padding-top:0;-webkit-tap-highlight-color:transparent}
 .calvid{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .calvid button{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--slot);color:var(--ink);padding:8px 10px;font:inherit;cursor:pointer}
 .calvid small{color:var(--muted)}
+#kegPick{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:16px}

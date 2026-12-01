@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.31.0 · 2 Des 2026";
+const APP_VERSION = "2.31.1 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -784,19 +784,17 @@ function renderKegChips() {
     .forEach(([, ph]) => { const c = (ph.cap || "").trim(); if (c && !seen.has(c.toLowerCase())) { seen.add(c.toLowerCase()); used.push(c); } });
   const preset = KEG_PRESET.filter(t => !seen.has(t.toLowerCase()));
   const cur = $("kegCap").value.trim().toLowerCase();
-  const chip = t => `<button type="button" class="kchip${t.toLowerCase() === cur ? " on" : ""}" data-kcap="${esc(t)}">${esc(t)}</button>`;
-  $("kegChips").innerHTML = (used.length ? `<small>Terakhir dipakai</small><div>${used.slice(0, 8).map(chip).join("")}</div>` : "")
-    + `<small>Kegiatan umum</small><div>${preset.map(chip).join("")}</div>`;
+  // daftar kegiatan dalam satu menu tarik-turun (lebih ringkas daripada deretan tombol)
+  const opt = t => `<option value="${esc(t)}"${t.toLowerCase() === cur ? " selected" : ""}>${esc(t)}</option>`;
+  $("kegChips").innerHTML = `<select id="kegPick" aria-label="Pilih kegiatan"><option value="">📋 Pilih kegiatan dari daftar…</option>`
+    + (used.length ? `<optgroup label="Terakhir dipakai">${used.slice(0, 15).map(opt).join("")}</optgroup>` : "")
+    + `<optgroup label="Kegiatan umum">${preset.map(opt).join("")}</optgroup></select>`;
   $("kegCapList").innerHTML = [...used, ...preset].map(t => `<option value="${esc(t)}">`).join("");
 }
-$("kegChips").addEventListener("click", e => {
-  const b = e.target.closest("[data-kcap]"); if (!b) return;
-  $("kegCap").value = withH(b.dataset.kcap, Date.now()); renderKegChips();
+$("kegChips").addEventListener("change", e => {
+  const sel = e.target.closest("#kegPick"); if (!sel || !sel.value) return;
+  $("kegCap").value = withH(sel.value, Date.now()); renderKegChips();
   toast(`Kegiatan: ${$("kegCap").value}. Ketuk Ambil foto atau Pilih dari galeri.`);
-});
-$("kegCap").addEventListener("input", () => {
-  const cur = $("kegCap").value.trim().toLowerCase();
-  $("kegChips").querySelectorAll(".kchip").forEach(b => b.classList.toggle("on", b.dataset.kcap.toLowerCase() === cur));
 });
 $("kegShoot").addEventListener("click", () => {
   const cap = $("kegCap").value.trim();
