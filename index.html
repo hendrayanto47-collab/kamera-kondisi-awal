@@ -55,12 +55,13 @@
         </div>
         <div class="tally"><b id="tCount">0</b><span id="tOf"> / <span id="tTotal">0</span></span> <span id="tUnit">foto wajib</span></div>
       </div>
-      <div class="sum-btns">
-        <button class="btn" id="zipBtn" type="button" disabled>ZIP</button>
-        <button class="btn" id="zipPlainBtn" type="button" disabled>ZIP tanpa stamp</button>
-        <button class="btn primary" id="shareAllBtn" type="button" disabled>Unggah ke Drive</button>
+      <div class="sum-btns advbox">
+        <button class="btn adv" id="zipBtn" type="button" disabled>ZIP</button>
+        <button class="btn adv" id="zipPlainBtn" type="button" disabled>ZIP tanpa stamp</button>
+        <button class="btn primary adv" id="shareAllBtn" type="button" disabled>Unggah ke Drive</button>
         <button class="btn" id="galAllBtn" type="button" disabled>Simpan ke galeri</button>
-        <button class="btn" id="galPlainBtn" type="button" disabled>Galeri tanpa stamp</button>
+        <button class="btn adv" id="galPlainBtn" type="button" disabled>Galeri tanpa stamp</button>
+        <button class="btn ghost morebtn" type="button">⋯ Lainnya</button>
       </div>
     </div>
     <div class="meter"><i id="tBar"></i></div>
@@ -79,7 +80,7 @@
       <label class="f">Keterangan kegiatan<input type="text" id="kegCap" list="kegCapList" placeholder="Pilih atau ketik, mis. Pekerjaan atap" autocomplete="off"></label>
       <datalist id="kegCapList"></datalist>
       <div class="kegchips" id="kegChips" aria-label="Pilih kegiatan"></div>
-      <div class="kegday">
+      <div class="kegday simplehide">
         <label class="f">Hari pertama pekerjaan (H1)<input type="date" id="kegStart"></label>
         <p class="hint" id="kegHInfo"></p>
         <button class="btn" id="kegRenum" type="button" hidden>Sesuaikan nomor H</button>
@@ -89,9 +90,9 @@
         <p class="hint" id="kegLocHint"></p></div>
       <button class="btn primary big" id="kegShoot" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="4"/></svg> Ambil foto kegiatan</button>
       <button class="btn big" id="kegGal" type="button">🖼️ Pilih dari galeri (bisa banyak)</button>
-      <p class="hint">Foto galeri yang <b>sudah ada stamp-nya</b> (mis. dari GPS Map Camera) dikenali otomatis dan disimpan apa adanya, tanpa stamp tambahan. Keterangan tercetak di cap foto dan nama file, dan menjadi nama folder di Drive. Jumlah foto bebas. Foto dari galeri memakai tanggal &amp; lokasi asli fotonya bila ada; bila tidak ada lokasi, dipakai koordinat sekolah.</p>
+      <p class="hint tip">Foto galeri yang <b>sudah ada stamp-nya</b> (mis. dari GPS Map Camera) dikenali otomatis dan disimpan apa adanya, tanpa stamp tambahan. Keterangan tercetak di cap foto dan nama file, dan menjadi nama folder di Drive. Jumlah foto bebas. Foto dari galeri memakai tanggal &amp; lokasi asli fotonya bila ada; bila tidak ada lokasi, dipakai koordinat sekolah.</p>
     </section>
-    <button class="btn big" id="kegToVid" type="button">🎞️ Jadikan video (TikTok, Reels, Status WA, YouTube)</button>
+    <button class="btn big simplehide" id="kegToVid" type="button">🎞️ Jadikan video (TikTok, Reels, Status WA, YouTube)</button>
     <div class="keglist" id="kegList"></div>
   </section>
 
@@ -99,14 +100,14 @@
   <section class="screen" id="scrVid" hidden>
     <section class="card-s" id="rvSec" aria-labelledby="hRv">
       <h2 id="hRv">Video per ruangan <span class="tagw">wajib Drive</span></h2>
-      <p class="hint" style="margin-top:0">Ketentuan Dokumentasi Bulanan: folder utama Google Drive berisi <b>subfolder per nama ruangan</b>, tiap subfolder minimal <b>4 rekaman video asli</b> (tanpa edit) berdurasi <b>5–10 detik</b>.</p>
+      <p class="hint tip" style="margin-top:0">Ketentuan Dokumentasi Bulanan: folder utama Google Drive berisi <b>subfolder per nama ruangan</b>, tiap subfolder minimal <b>4 rekaman video asli</b> (tanpa edit) berdurasi <b>5–10 detik</b>.</p>
       <label class="f">Tahap<select id="rvStage"></select></label>
       <div class="rvnew" id="rvNewBox" hidden><input type="text" inputmode="decimal" id="rvNewIn" placeholder="Persen tahap baru, mis. 37 atau 3,25" aria-label="Persen tahap baru"><button class="btn primary" type="button" id="rvNewOk">Tambah</button><button class="btn ghost" type="button" id="rvNewCancel">Batal</button></div>
       <p class="rvpath">Drive: <b id="rvFolder">VIDEO_REVITSD_0</b> › <i>nama ruangan</i> › 01.mp4, 02.mp4 …</p>
       <p class="hint" id="rvSum"></p>
       <div class="rvlist" id="rvList"></div>
-      <p class="hint">Kamera memandu urutan sudut untuk tiap ruangan: <b>1 tampak depan · 2 serong/samping · 3 dalam ruangan · 4 detail pekerjaan</b>. Ikuti arahan di layar, tahan diam sebentar lalu geser pelan. Rekaman berhenti sendiri di 10 detik; tombol berhenti aktif setelah 5 detik.</p>
-      <p class="hint"><b>📱 Kamera HP</b> membuka aplikasi Kamera bawaan HP: gambar paling stabil &amp; tajam, video asli tanpa cap. Arahan sudut tampil sebelum kamera dibuka; durasi 5–10 detik dan posisi mendatar diperiksa otomatis.</p>
+      <p class="hint tip">Kamera memandu urutan sudut untuk tiap ruangan: <b>1 tampak depan · 2 serong/samping · 3 dalam ruangan · 4 detail pekerjaan</b>. Ikuti arahan di layar, tahan diam sebentar lalu geser pelan. Rekaman berhenti sendiri di 10 detik; tombol berhenti aktif setelah 5 detik.</p>
+      <p class="hint tip"><b>📱 Kamera HP</b> membuka aplikasi Kamera bawaan HP: gambar paling stabil &amp; tajam, video asli tanpa cap. Arahan sudut tampil sebelum kamera dibuka; durasi 5–10 detik dan posisi mendatar diperiksa otomatis.</p>
     </section>
     <section class="card-s" id="vidSec" aria-labelledby="hVid">
       <h2 id="hVid">Video bebas (keliling bangunan)</h2>
@@ -114,21 +115,21 @@
       <datalist id="vidTitleList"></datalist>
       <label class="chk"><input type="checkbox" id="vidAudio" checked> Rekam suara (untuk narasi)</label>
       <button class="btn primary big" id="vidRec" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg> Rekam video</button>
-      <p class="hint">HP dimiringkan (landscape), mulai dari tampak depan, berjalan pelan memutari bangunan. Durasi 1–3 menit (maks. 5 menit). Horizon diluruskan otomatis. Setiap rekaman menyimpan dua versi: dengan stamp dan polos.</p>
+      <p class="hint tip">HP dimiringkan (landscape), mulai dari tampak depan, berjalan pelan memutari bangunan. Durasi 1–3 menit (maks. 5 menit). Horizon diluruskan otomatis. Setiap rekaman menyimpan dua versi: dengan stamp dan polos.</p>
       <button class="btn big" id="vidGalBtn" type="button">🖼 Unggah video dari galeri</button>
       <input type="file" id="vidGal" accept="video/*" multiple hidden>
       <button class="btn big primary" id="vidMixBtn" type="button">🎞️ Gabungkan video jadi satu</button>
-      <p class="hint">Pilih satu atau beberapa video dari galeri HP. Judul di atas dipakai untuk video tersebut (bisa diubah lagi lewat ✏️ Judul di daftar). Video galeri disimpan apa adanya, tanpa stamp.</p>
+      <p class="hint tip">Pilih satu atau beberapa video dari galeri HP. Judul di atas dipakai untuk video tersebut (bisa diubah lagi lewat ✏️ Judul di daftar). Video galeri disimpan apa adanya, tanpa stamp.</p>
     </section>
     <section class="card-s">
       <h2>Satu video utuh <span class="tagw soft">untuk medsos</span></h2>
-      <p class="hint" style="margin-top:0">Gabungkan semua video ruangan (atau foto) menjadi satu video dengan judul pembuka, nama tiap ruangan, label tahap, dan penutup. Hasilnya bisa dibagikan ke YouTube, Instagram, TikTok, Facebook, atau WhatsApp.</p>
+      <p class="hint tip" style="margin-top:0">Gabungkan semua video ruangan (atau foto) menjadi satu video dengan judul pembuka, nama tiap ruangan, label tahap, dan penutup. Hasilnya bisa dibagikan ke YouTube, Instagram, TikTok, Facebook, atau WhatsApp.</p>
       <div class="row2">
         <label class="f">Isi video<select id="mkScope"></select></label>
         <label class="f mk-sec" id="mkFmtWrap">Format<select id="mkFmt"><option value="land">Mendatar 16:9 (YouTube, Facebook)</option><option value="port">Tegak 9:16 (TikTok, Reels, Status WA)</option></select></label>
         <label class="f mk-sec" id="mkMusicWrap">Musik latar<select id="mkMusic"><option value="semangat">🎵 Semangat (ceria, ada ketukan)</option><option value="tenang">🎵 Tenang (lembut)</option><option value="megah">🎵 Megah (sinematik)</option><option value="file">📁 Lagu dari HP…</option><option value="none">Tanpa musik</option></select></label>
         <label class="f mk-sec" id="mkTitleWrap" hidden>Judul video gabungan<input type="text" id="mkTitle" placeholder="mis. Progres pekerjaan minggu ke-2" autocomplete="off"></label>
-        <label class="f mk-sec" id="mkVerWrap" hidden>Versi video<select id="mkVer"><option value="polos">Polos</option><option value="stamp">Dengan stamp</option></select></label>
+        <label class="f mk-sec simplehide" id="mkVerWrap" hidden>Versi video<select id="mkVer"><option value="polos">Polos</option><option value="stamp">Dengan stamp</option></select></label>
         <label class="f mk-sec" id="mkClipWrap" hidden>Detik/video<select id="mkClip"><option value="4">4</option><option value="6" selected>6</option><option value="full">Penuh</option></select></label>
         <label class="f mk-sec" id="mkSecWrap">Detik/foto<select id="mkSec"><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option></select></label>
       </div>
@@ -152,7 +153,7 @@
       <p class="hint" id="mkEst"></p>
     </section>
     <h2 class="list-h">Video tersimpan</h2>
-    <button class="btn" id="vidMixBtn2" type="button">🎞️ Gabungkan video yang dicentang jadi satu</button>
+    <button class="btn simplehide" id="vidMixBtn2" type="button">🎞️ Gabungkan video yang dicentang jadi satu</button>
     <div class="vidlist" id="vidList"></div>
   </section>
 
@@ -160,7 +161,7 @@
   <section class="screen" id="scrUp" hidden>
     <section class="card-s" aria-labelledby="hUp">
       <h2 id="hUp">Unggah foto dari galeri</h2>
-      <p class="hint">Satu ruangan sekaligus: <b>Tampak Depan, Samping, Belakang, Dalam</b>. Foto dikelompokkan menurut <b>keterangan</b> (tampil juga di menu Kegiatan, Drive: Kegiatan/keterangan/ruangan).</p>
+      <p class="hint tip">Satu ruangan sekaligus: <b>Tampak Depan, Samping, Belakang, Dalam</b>. Foto dikelompokkan menurut <b>keterangan</b> (tampil juga di menu Kegiatan, Drive: Kegiatan/keterangan/ruangan).</p>
       <label class="f">Stamp<select id="upMode"><option value="stamp">Pakai stamp (lokasi, tanggal, keterangan)</option><option value="raw">Tanpa stamp — foto asli apa adanya</option></select></label>
       <label class="f">Keterangan (nama kelompok & tercetak di stamp)<input type="text" id="upKet" list="upKetList" placeholder="mis. Pemasangan rangka atap" autocomplete="off"></label>
       <datalist id="upKetList"></datalist>
@@ -179,6 +180,12 @@
 
   <!-- ===== Layar: Pengaturan ===== -->
   <section class="screen" id="scrSet" hidden>
+    <section class="card-s" aria-labelledby="hUi">
+      <h2 id="hUi">Tampilan</h2>
+      <div class="seg" role="group" aria-label="Tampilan aplikasi"><button type="button" id="uiSimple">✨ Sederhana</button><button type="button" id="uiFull">🧰 Lengkap</button></div>
+      <p class="hint" id="uiHint"></p>
+    </section>
+
     <section class="card-s" aria-labelledby="hProfil">
       <h2 id="hProfil">Identitas sekolah</h2>
       <label class="f">Nama sekolah<input type="text" id="pNama" autocomplete="off"></label>
@@ -207,7 +214,7 @@
       <div class="koorwarn" id="koorWarn" role="alert" hidden><span id="koorWarnTxt"></span><button class="mini-btn" id="koorFlip" type="button" hidden></button></div>
     </section>
 
-    <section class="card-s" aria-labelledby="hCam">
+    <section class="card-s simplehide" aria-labelledby="hCam">
       <h2 id="hCam">Kamera & cap foto</h2>
       <div class="row2">
         <label class="f">Gaya cap foto<select id="pGaya"><option value="lengkap">Lengkap: peta & alamat (seperti kamera GPS)</option><option value="ringkas">Ringkas: 3 baris</option></select></label>
@@ -227,7 +234,7 @@
       </ul>
     </section>
 
-    <section class="card-s" id="stgPanel" aria-labelledby="hStg">
+    <section class="card-s simplehide" id="stgPanel" aria-labelledby="hStg">
       <h2 id="hStg">Tahap persen</h2>
       <div class="stgchips" id="stgChips"></div>
       <div class="inrow">
@@ -235,7 +242,7 @@
         <button class="btn" id="stgAdd" type="button">Tambah</button>
       </div>
       <button class="btn ghost" id="stgReset" type="button">Kembalikan bawaan 0–25–50–75–100%</button>
-      <p class="hint">0% selalu ada. Tahap yang masih berisi foto tidak bisa dihapus.</p>
+      <p class="hint tip">0% selalu ada. Tahap yang masih berisi foto tidak bisa dihapus.</p>
     </section>
 
     <section class="card-s" id="addSec" aria-labelledby="hAdd">
@@ -255,7 +262,7 @@
 
     <section class="card-s" id="cloudPanel" aria-labelledby="hCloud">
       <h2 id="hCloud">Sinkron antar-HP (Google Drive)</h2>
-      <p class="hint" style="margin-top:0">Masuk dengan <b>akun Google yang sama</b> di semua HP. Foto &amp; video otomatis tersimpan ke folder Drive akun itu (tersusun per tahap &amp; ruangan) dan muncul di aplikasi HP lain.</p>
+      <p class="hint tip" style="margin-top:0">Masuk dengan <b>akun Google yang sama</b> di semua HP. Foto &amp; video otomatis tersimpan ke folder Drive akun itu (tersusun per tahap &amp; ruangan) dan muncul di aplikasi HP lain.</p>
       <p class="hint" id="cloudOff">Belum diaktifkan: menunggu Client ID Google dipasang di aplikasi.</p>
       <div id="cloudLogin" hidden><button class="btn primary" id="cloudLoginBtn" type="button">Masuk dengan Google</button></div>
       <div id="cloudIn" hidden>
@@ -325,13 +332,14 @@
 <div class="viewer" id="viewer" hidden role="dialog" aria-label="Pratinjau foto">
   <div>
     <img id="vImg" alt="">
-    <div class="vbar">
-      <button class="btn primary" id="vShare" type="button">Unggah ke Drive</button>
+    <div class="vbar advbox">
+      <button class="btn primary adv" id="vShare" type="button">Unggah ke Drive</button>
       <button class="btn" id="vSave" type="button">Simpan ke galeri</button>
       <button class="btn" id="vFlip" type="button" hidden>👁 Lihat tanpa stamp</button>
-      <button class="btn" id="vSavePlain" type="button" hidden>Simpan tanpa stamp</button>
+      <button class="btn adv" id="vSavePlain" type="button" hidden>Simpan tanpa stamp</button>
       <button class="btn ghost" id="vDel" type="button">Hapus</button>
       <button class="btn" id="vClose" type="button">Tutup</button>
+      <button class="btn ghost morebtn" type="button">⋯ Lainnya</button>
     </div>
   </div>
 </div>

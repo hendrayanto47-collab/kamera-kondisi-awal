@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.29.2 · 28 Nov 2026";
+const APP_VERSION = "2.30.0 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -601,8 +601,8 @@ function renderPaket(st) {
     const el = document.createElement("article");
     el.className = "paket" + (n === need ? " done" : "");
     el.innerHTML = `<div class="ph"><h3>${esc(p.nama)}</h3><span class="chip">${n}/${need} wajib</span>
-      <span class="ph-acts">${pk.length ? `<button class="mini-btn share" data-share="${esc(p.id)}" type="button">${allUp ? "✓ Drive" : "Unggah ke Drive"}</button>` : ""}
-      <button class="iconbtn" data-del="${esc(p.id)}" type="button" aria-label="Hapus ruang ${esc(p.nama)} dari daftar">Hapus ruang</button></span></div>
+      <span class="ph-acts advbox">${pk.length ? `<button class="mini-btn share adv" data-share="${esc(p.id)}" type="button">${allUp ? "✓ Drive" : "Unggah ke Drive"}</button>` : ""}
+      <button class="iconbtn adv" data-del="${esc(p.id)}" type="button" aria-label="Hapus ruang ${esc(p.nama)} dari daftar">Hapus ruang</button><button class="iconbtn morebtn" type="button" aria-label="Pilihan lain">⋯</button></span></div>
       <div class="slots">${slots.map(a => {
         const k = KEY(p.id, a.k, st), ph = photos.get(k);
         const ref = !ph && st ? photos.get(KEY(p.id, a.k, 0)) : null; // foto 0% sebagai acuan
@@ -650,12 +650,12 @@ function renderKeg() {
   const keys = kegKeys();
   renderKegChips(); renderKegLoc(); renderKegDay();
   $("kegList").innerHTML = keys.length ? kegGroups(keys).map(([f, ks]) => `<section class="keggroup">
-    <div class="keghead"><b>📁 ${esc(f)}</b><small>${ks.length} foto</small>
-      <button class="btn" type="button" data-kegshare="${esc(f)}">Unggah ke Drive</button>
+    <div class="keghead advbox"><b>📁 ${esc(f)}</b><small>${ks.length} foto</small>
+      <button class="btn adv" type="button" data-kegshare="${esc(f)}">Unggah ke Drive</button>
       <button class="btn" type="button" data-keggal="${esc(f)}">Simpan ke galeri</button>
-      <button class="btn" type="button" data-kegplain="${esc(f)}">Simpan tanpa stamp</button>
+      <button class="btn adv" type="button" data-kegplain="${esc(f)}">Simpan tanpa stamp</button>
       <button class="btn" type="button" data-kegvid="${esc(f)}">🎞️ Jadikan video</button>
-      <button class="btn ghost" type="button" data-kegren="${esc(f)}">✏️ Ubah judul</button></div>
+      <button class="btn ghost adv" type="button" data-kegren="${esc(f)}">✏️ Ubah judul</button><button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div>
     <div class="keggrid">${ks.map(k => {
     const ph = photos.get(k);
     return `<figure class="kegitem"><button type="button" class="shot has" data-view-k="${esc(k)}" aria-label="Lihat ${esc(ph.cap || "foto kegiatan")}">
@@ -1033,10 +1033,10 @@ function renderRoomVid() {
         return `<span class="${has ? "on" : ""}">${has ? "✓" : i + 1} ${esc(x.s)}</span>`; }).join("")}</div>
       ${clips.some(([, v]) => !v.shot) ? `<p class="hint rvwarn">Ada video tanpa label sudut. Ketuk nomor videonya lalu pilih <b>Sudut video ini</b> agar tersusun rapi.</p>` : ""}
       ${n ? `<div class="rvclips">${clips.map(([k, v], i) => `<button type="button" class="rvclip" data-rvplay="${esc(k)}" aria-label="Putar video ${i + 1}">${two(i + 1)}${shotOf(p, v) ? " " + esc(shotOf(p, v).s) : ""}<small>${Math.round(v.dur || 0)} dtk${v.native ? " · 📱" : v.plain || v.hasPlain ? " · 2v" : v.nostamp ? " · polos" : ""}${v.remote && !v.blob ? " · ☁" : ""}</small></button>`).join("")}</div>` : ""}
-      <div class="acts"><button class="btn${ok ? "" : " primary"}" type="button" data-rvrec="${esc(p.id)}">${n ? "Rekam lagi" : "Rekam 4 video"}</button>
+      <div class="acts advbox"><button class="btn${ok ? "" : " primary"}" type="button" data-rvrec="${esc(p.id)}">${n ? "Rekam lagi" : "Rekam 4 video"}</button>
       <button class="btn" type="button" data-rvnat="${esc(p.id)}" title="Pakai aplikasi Kamera bawaan HP: stabil &amp; kualitas terbaik">📱 Kamera HP</button>
-      ${hasP && hasS ? `<button class="btn${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="stamp">Unggah (stamp)</button><button class="btn${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="polos">Unggah (polos)</button>`
-        : `<button class="btn${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="${hasP ? "polos" : "stamp"}" ${n ? "" : "disabled"}>Unggah ke Drive</button>`}</div></div>`;
+      ${hasP && hasS ? `<button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="stamp">Unggah (stamp)</button><button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="polos">Unggah (polos)</button>`
+        : `<button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="${hasP ? "polos" : "stamp"}" ${n ? "" : "disabled"}>Unggah ke Drive</button>`}<button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div></div>`;
   }).join("");
   $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (min. ${RV_MIN} video @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
 }
@@ -1277,12 +1277,12 @@ function renderVid() {
       : `<button type="button" class="vidremote" data-vfetch="${esc(k)}">☁ Video ada di Drive<small>Ketuk untuk mengambil (${mb} MB)</small></button>`}
       <div class="meta"><b>${esc(v.title || "Video")}</b><small>${tgl(v.t)} ${jam(v.t)} · ${fmtDur(v.dur || 0)} · ${mb} MB${v.plain || v.hasPlain ? " + versi polos" : v.nostamp ? " · polos" : ""}${v.fromGal ? " · dari galeri" : ""}</small>${v.up || v.upPlain || v.gs ? '<small class="okc">✓ Drive</small>' : ""}
         <label class="chk vmix"><input type="checkbox" data-vmix="${esc(k)}"${mixOn(v) ? " checked" : ""}> Masuk video gabungan</label></div>
-      <div class="acts">${v.plain || v.hasPlain ? `<button class="btn primary" type="button" data-vshare="${esc(k)}">Unggah (stamp)</button><button class="btn primary" type="button" data-vshare="${esc(k)}" data-ver="polos">Unggah (polos)</button>`
-        : `<button class="btn primary" type="button" data-vshare="${esc(k)}">Unggah ke Drive</button>`}
+      <div class="acts advbox">${v.plain || v.hasPlain ? `<button class="btn primary adv" type="button" data-vshare="${esc(k)}">Unggah (stamp)</button><button class="btn primary adv" type="button" data-vshare="${esc(k)}" data-ver="polos">Unggah (polos)</button>`
+        : `<button class="btn primary adv" type="button" data-vshare="${esc(k)}">Unggah ke Drive</button>`}
       <button class="btn" type="button" data-vdl="${esc(k)}">Simpan ke galeri</button>
       <button class="btn" type="button" data-vlogo="${esc(k)}">✨ Tambah logo / musik</button>
-      <button class="btn ghost" type="button" data-vren="${esc(k)}">✏️ Judul</button>
-      <button class="btn ghost" type="button" data-vdel="${esc(k)}">Hapus</button></div></div>`;
+      <button class="btn ghost adv" type="button" data-vren="${esc(k)}">✏️ Judul</button>
+      <button class="btn ghost" type="button" data-vdel="${esc(k)}">Hapus</button><button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div></div>`;
   }).join("");
   renderMkVid();
   // Daftar judul kegiatan untuk video gabungan (centang dipertahankan saat tampilan diperbarui)
@@ -1705,6 +1705,28 @@ $("upSave").addEventListener("click", async () => {
   render(); cloudSoon(1500);
   toast(`${ok} foto tersimpan: "${ket}" · ${p.nama}. Lihat juga di menu Kegiatan.`);
 });
+
+/* ---------- Tampilan sederhana / lengkap ----------
+   Sederhana (bawaan): petunjuk panjang dan tombol yang jarang dipakai disembunyikan; tombol "⋯ Lainnya"
+   di tiap kotak membuka sisanya. Lengkap: semua tombol tampil seperti sebelumnya. */
+function uiMode() { try { return localStorage.getItem("kka-ui") === "full" ? "full" : "simple"; } catch (e) { return "simple"; } }
+function applyUi() {
+  const simple = uiMode() === "simple";
+  document.documentElement.classList.toggle("simple", simple);
+  $("uiSimple").classList.toggle("on", simple); $("uiFull").classList.toggle("on", !simple);
+  $("uiHint").textContent = simple
+    ? "Hanya tombol yang sering dipakai yang tampil. Tombol lain ada di \"⋯ Lainnya\". Foto & video tetap terkirim otomatis ke Drive (Sinkron)."
+    : "Semua tombol, petunjuk, dan pengaturan lanjutan tampil.";
+}
+$("uiSimple").addEventListener("click", () => { try { localStorage.setItem("kka-ui", "simple"); } catch (e) {} applyUi(); toast("Tampilan sederhana."); });
+$("uiFull").addEventListener("click", () => { try { localStorage.setItem("kka-ui", "full"); } catch (e) {} applyUi(); toast("Tampilan lengkap."); });
+document.addEventListener("click", e => {
+  const mb = e.target.closest(".morebtn"); if (!mb) return;
+  const box = mb.closest(".advbox"); if (!box) return;
+  const open = box.classList.toggle("open");
+  mb.textContent = mb.classList.contains("iconbtn") ? (open ? "✕" : "⋯") : (open ? "▲ Tutup" : "⋯ Lainnya");
+});
+applyUi();
 
 /* ---------- Musik latar video ---------- */
 let musicFile = null; // lagu dari HP: hanya untuk sesi ini (tidak disimpan)
