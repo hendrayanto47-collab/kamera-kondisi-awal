@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.36.0 · 3 Des 2026";
+const APP_VERSION = "2.36.1 · 3 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1981,10 +1981,17 @@ applyUi();
    Mengumpulkan SEMUA dokumentasi dalam satu periode: foto ruangan (menu Foto, semua tahap & tanggal),
    foto kegiatan, dan video (per ruangan & bebas), lalu bisa dijadikan video progres, disimpan ke galeri, atau ZIP. */
 let rkMode = "week", rkWeek = null, rkMonth = null;
+// Pilihan isi video/ZIP: kunci foto/video yang TIDAK dipakai (bawaan: semua dipakai)
+let rkOff = new Set(); try { rkOff = new Set(JSON.parse(localStorage.getItem("kka-rkoff") || "[]")); } catch (e) {}
+const rkSaveOff = () => { try { localStorage.setItem("kka-rkoff", JSON.stringify([...rkOff].slice(-3000))); } catch (e) {} };
+const rkOn = k => !rkOff.has(k);
 try { const m = localStorage.getItem("kka-rkmode"); if (m === "month") rkMode = "month"; } catch (e) {}
 function rkRange() { // [awal ms, akhir ms, judul, keterangan]
   if (rkMode === "week") {
-    if (!rkWeek) rkWeek = weekNo(Date.now()) || 1;
+    if (rkWeek == null) rkWeek = weekNo(Date.now()) || 1;
+    if (rkWeek === 0 && profil.kegStart) { // sebelum H1: kondisi awal, survei, usulan
+      const r1 = weekRange(1), a0 = new Date(r1[0]); a0.setHours(0, 0, 0, 0);
+      return [0, a0.getTime() - 1, "Sebelum H1", `Kondisi awal & persiapan (sebelum ${a0.getDate()} ${BLN3W[a0.getMonth()]})`]; }
     const r = weekRange(rkWeek);
     if (r) { const a = new Date(r[0]); a.setHours(0, 0, 0, 0); const b = new Date(r[1]); b.setHours(23, 59, 59, 999);
       return [a.getTime(), b.getTime(), `Minggu ke-${rkWeek}`, weekLabel(rkWeek).replace(/^Minggu ke-\d+ · /, "") + ` · H${(rkWeek - 1) * 7 + 1}–H${rkWeek * 7}`]; }
@@ -2009,28 +2016,31 @@ function rkItems() {
 function renderRk() {
   document.querySelectorAll("[data-rkmode]").forEach(b => b.classList.toggle("on", b.dataset.rkmode === rkMode));
   const [, , title, sub] = rkRange(), it = rkItems(), nPh = it.room.length + it.keg.length;
+  const sel = { room: it.room.filter(rkOn), keg: it.keg.filter(rkOn), vid: it.vid.filter(rkOn) }, nSel = sel.room.length + sel.keg.length;
   $("rkTitle").textContent = title; $("rkRange").textContent = sub;
   const wNow = weekNo(Date.now()) || 1, d = new Date();
   $("rkNext").disabled = rkMode === "week" ? rkWeek >= wNow && !!profil.kegStart || (!profil.kegStart && rkWeek <= 1) : rkMonth[0] * 12 + rkMonth[1] >= d.getFullYear() * 12 + d.getMonth();
-  $("rkPrev").disabled = rkMode === "week" && profil.kegStart && rkWeek <= 1;
+  $("rkPrev").disabled = rkMode === "week" && profil.kegStart && rkWeek <= 0;
   $("rkCount").innerHTML = `<span><i class="d-r"></i>${it.room.length} foto ruangan</span><span><i class="d-k"></i>${it.keg.length} foto kegiatan</span><span><i class="d-v"></i>${it.vid.length} video</span>`;
   const sc = rkScenes(true), dur = sc.reduce((x, y) => x + y.sec, 0);
-  $("rkMake").disabled = !(nPh + it.vid.length); $("rkGal").disabled = !nPh; $("rkZip").disabled = !nPh;
-  $("rkEst").textContent = nPh + it.vid.length ? `Isi: ${nPh} foto${it.vid.length ? ` + ${it.vid.length} video (cuplikan 6 detik)` : ""} · durasi ±${fmtDur(dur)}. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.`
+  $("rkMake").disabled = !(nSel + sel.vid.length); $("rkGal").disabled = !nSel; $("rkZip").disabled = !nSel;
+  $("rkEst").textContent = nPh + it.vid.length ? `Dipilih: ${nSel} dari ${nPh} foto${it.vid.length ? ` + ${sel.vid.length} dari ${it.vid.length} video (cuplikan 6 detik)` : ""} · durasi ±${fmtDur(dur)}. Ketuk foto/video di bawah untuk memilih atau melewatinya. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.`
     : "Belum ada foto atau video di periode ini.";
   $("rkLogo").disabled = !profil.logo; if (!profil.logo) $("rkLogo").checked = false;
-  const thumbs = ks => `<div class="calth">${ks.map(k => `<button type="button" data-view-k="${esc(k)}"><img src="${photos.get(k).url}" alt="" loading="lazy"></button>`).join("")}</div>`;
+  const thumbs = ks => `<div class="calth rkth">${ks.map(k => `<div class="rkt${rkOn(k) ? " on" : ""}"><button type="button" data-rkt="${esc(k)}" aria-pressed="${rkOn(k)}" aria-label="Pilih foto"><img src="${photos.get(k).url}" alt="" loading="lazy"><span class="ck">${rkOn(k) ? "✓" : ""}</span></button><button type="button" class="zoom" data-view-k="${esc(k)}" aria-label="Lihat foto">🔍</button></div>`).join("")}</div>`;
+  const bulk = kind => `<span class="rkbulk"><button type="button" data-rkall="${kind}" data-on="1">Semua</button><button type="button" data-rkall="${kind}" data-on="0">Kosongkan</button></span>`;
   const grp = (ks, lab) => { const g = new Map(); ks.forEach(k => { const L = lab(k); if (!g.has(L)) g.set(L, []); g.get(L).push(k); }); return [...g]; };
   let html = "";
-  if (it.room.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-r"></i>Foto ruangan <small>${it.room.length}</small></h3>${grp(it.room, k => roomName(parseKey(k).pid)).map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
-  if (it.keg.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-k"></i>Foto kegiatan <small>${it.keg.length}</small></h3>${grp(it.keg, k => photos.get(k).cap || "Kegiatan").map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
-  if (it.vid.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-v"></i>Video <small>${it.vid.length}</small></h3><ul class="calvid">${it.vid.map(k => { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room);
-    return `<li><button type="button" data-calvid="${esc(k)}">🎥 ${esc(p ? `${p.nama}${v.shot ? " · " + v.shot : ""}` : v.title || "Video")} <small>${tgl(v.t)} · ${fmtDur(v.dur || 0)}</small></button></li>`; }).join("")}</ul></section>`;
+  if (it.room.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-r"></i>Foto ruangan <small>${sel.room.length}/${it.room.length}</small>${bulk("room")}</h3>${grp(it.room, k => roomName(parseKey(k).pid)).map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
+  if (it.keg.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-k"></i>Foto kegiatan <small>${sel.keg.length}/${it.keg.length}</small>${bulk("keg")}</h3>${grp(it.keg, k => photos.get(k).cap || "Kegiatan").map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
+  if (it.vid.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-v"></i>Video <small>${sel.vid.length}/${it.vid.length}</small>${bulk("vid")}</h3><ul class="calvid rkvid">${it.vid.map(k => { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room);
+    return `<li class="${rkOn(k) ? "on" : ""}"><button type="button" data-rkt="${esc(k)}" aria-pressed="${rkOn(k)}"><span class="ck">${rkOn(k) ? "✓" : ""}</span>🎥 ${esc(p ? `${p.nama}${v.shot ? " · " + v.shot : ""}` : v.title || "Video")} <small>${tgl(v.t)} · ${fmtDur(v.dur || 0)}</small></button></li>`; }).join("")}</ul></section>`;
   $("rkList").innerHTML = html;
 }
 // Adegan video progres: urut waktu, tanpa tanggal di layar (sesuai permintaan), foto 2,5 dtk, video cuplikan 6 dtk
 function rkScenes(est) {
-  const [, , title, sub] = rkRange(), it = rkItems(), school = profil.nama || "Sekolah", plain = $("rkPlain").checked;
+  const [, , title, sub] = rkRange(), it0 = rkItems(), school = profil.nama || "Sekolah", plain = $("rkPlain").checked;
+  const it = { room: it0.room.filter(rkOn), keg: it0.keg.filter(rkOn), vid: it0.vid.filter(rkOn) };
   const sc = [], head = (kicker, t, lines, d = 3) => sc.push({ type: "title", kicker, title: t, lines, sec: d });
   if (!est && profil.logo && $("rkLogo").checked) sc.push({ type: "logo", src: profil.logo, title: school, sub: `NPSN ${profil.npsn || "-"}${profil.wil ? "  ·  " + profil.wil : ""}`, sec: 9 });
   else if (est && profil.logo && $("rkLogo").checked) sc.push({ type: "title", sec: 9 });
@@ -2048,27 +2058,31 @@ function rkScenes(est) {
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-rkmode]"); if (!b) return;
   rkMode = b.dataset.rkmode; try { localStorage.setItem("kka-rkmode", rkMode); } catch (er) {} renderRk(); });
-$("rkPrev").addEventListener("click", () => { if (rkMode === "week") rkWeek = profil.kegStart ? Math.max(1, rkWeek - 1) : rkWeek + 1; else { const d = new Date(rkMonth[0], rkMonth[1] - 1, 1); rkMonth = [d.getFullYear(), d.getMonth()]; } renderRk(); });
+$("rkPrev").addEventListener("click", () => { if (rkMode === "week") rkWeek = profil.kegStart ? Math.max(0, rkWeek - 1) : rkWeek + 1; else { const d = new Date(rkMonth[0], rkMonth[1] - 1, 1); rkMonth = [d.getFullYear(), d.getMonth()]; } renderRk(); });
 $("rkNext").addEventListener("click", () => { if (rkMode === "week") rkWeek = profil.kegStart ? rkWeek + 1 : Math.max(1, rkWeek - 1); else { const d = new Date(rkMonth[0], rkMonth[1] + 1, 1); rkMonth = [d.getFullYear(), d.getMonth()]; } renderRk(); });
 ["rkPlain", "rkLogo"].forEach(id => $(id).addEventListener("change", renderRk));
 $("scrRk").addEventListener("click", e => {
   const vk = e.target.closest("[data-view-k]"); if (vk) { openViewer(vk.dataset.viewK); return; }
+  const t = e.target.closest("[data-rkt]");
+  if (t) { const k = t.dataset.rkt; rkOff.has(k) ? rkOff.delete(k) : rkOff.add(k); rkSaveOff(); renderRk(); return; }
+  const ba = e.target.closest("[data-rkall]");
+  if (ba) { const it = rkItems(); it[ba.dataset.rkall].forEach(k => (ba.dataset.on === "1" ? rkOff.delete(k) : rkOff.add(k))); rkSaveOff(); renderRk(); return; }
   const v = e.target.closest("[data-calvid]");
   if (v) { goScreen("video"); setTimeout(() => { const el = document.querySelector(`[data-vkey="${CSS.escape(v.dataset.calvid)}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80); }
 });
 $("rkMake").addEventListener("click", async () => {
   KKAVid.unlockAudio();
-  const it = rkItems();
-  if (it.vid.length && !(await fetchVids(it.vid, "Video siap. Membuat video progres…"))) return;
+  const vk = rkItems().vid.filter(rkOn);
+  if (vk.length && !(await fetchVids(vk, "Video siap. Membuat video progres…"))) return;
   const [, , title] = rkRange(), portrait = $("rkFmt").value === "port", mv = $("rkMusic").value;
   const music = ["semangat", "tenang", "megah"].includes(mv) ? { kind: "gen", style: mv } : null;
   KKAVid.makeReport(rkScenes(false), { portrait, music, onSaved: nv => saveVideo({ ...nv, title: `Video progres ${title}${portrait ? " (tegak 9:16)" : ""}`, report: true },
     "Video progres tersimpan di menu Video (paling atas)."), onError: m => toast(m) });
 });
-$("rkGal").addEventListener("click", () => { const it = rkItems(), [, , title] = rkRange(); saveToGallery([...it.room, ...it.keg].map(phItem), `Rekap ${title}`); });
+$("rkGal").addEventListener("click", () => { const it = rkItems(), [, , title] = rkRange(); saveToGallery([...it.room, ...it.keg].filter(rkOn).map(phItem), `Rekap ${title}`); });
 $("rkZip").addEventListener("click", async () => {
   const it = rkItems(), [, , title] = rkRange(), root = `Rekap ${title} - ${clean(profil.nama || "Sekolah")}`;
-  const entries = [...it.room, ...it.keg].map(k => { const ph = photos.get(k), q = parseKey(k);
+  const entries = [...it.room, ...it.keg].filter(rkOn).map(k => { const ph = photos.get(k), q = parseKey(k);
     const sub = q.keg ? `Foto kegiatan/${kegFolder(ph)}${kegSub(ph)}` : `Foto ruangan/${clean(roomName(q.pid))}`;
     return { path: `${root}/${sub}/${fname(k)}`, blob: ph.blob, date: new Date(ph.t) }; });
   if (!entries.length) return;
