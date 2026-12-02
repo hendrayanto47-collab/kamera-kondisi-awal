@@ -146,6 +146,7 @@
   window.GD = {
     enabled, login, logout, me, list, folder, forgetFolders, put, move, patch, stat, download, trash, makePublic, AuthError,
     get valid() { return valid(); },
+    get expiresIn() { return tok && tok.exp ? tok.exp - Date.now() : 0; },
     get email() { return tok && tok.email; },
     get known() { return !!(tok && (tok.email || tok.access)); },
     get justLoggedIn() { return GDjustLoggedIn; },

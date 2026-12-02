@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.33.3 · 3 Des 2026";
+const APP_VERSION = "2.34.0 · 3 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -3182,6 +3182,7 @@ $("cloudSyncBtn").addEventListener("click", () => cloudSync(true));
 $("relogBtn").addEventListener("click", () => {
   if (pending || !$("review").hidden) return toast("Simpan atau batalkan foto yang sedang ditinjau dulu.");
   try { sessionStorage.setItem("kka-relog", screen); } catch (er) {}
+  lsSet("kka-autofail", null);
   GD.login(); // kembali ke aplikasi otomatis, lalu sinkron berlanjut
 });
 $("cloudOut").addEventListener("click", e => {
@@ -3229,15 +3230,32 @@ $("cloudSwitch").addEventListener("click", e => {
 // Pemicu sinkron: saat dibuka, kembali online, aplikasi tampil lagi, dan berkala tiap 2 menit
 (function cloudBoot() {
   if (!window.GD || !GD.enabled) { renderCloud(); return; }
-  if (GD.loginError) { cloudForce = true; toast(GD.loginError === "access_denied" ? "Masuk Google dibatalkan." : "Perlu memilih akun Google lagi — ketuk Masuk."); }
+  if (GD.loginError) { cloudForce = true; lsSet("kka-autofail", String(Date.now())); // jangan coba otomatis lagi untuk sementara
+    try { const rl = sessionStorage.getItem("kka-relog"); if (rl) goScreen(rl); } catch (er) {}
+    toast(GD.loginError === "access_denied" ? "Masuk Google dibatalkan." : "Perlu memilih akun Google lagi — ketuk Masuk Google."); }
   let sw = false; try { sw = sessionStorage.getItem("kka-switching") === "1"; sessionStorage.removeItem("kka-switching"); } catch (e) {}
   let relog = null; try { relog = sessionStorage.getItem("kka-relog"); sessionStorage.removeItem("kka-relog"); } catch (er) {}
   if (GD.justLoggedIn && relog) { goScreen(relog); toast("Masuk Google lagi berhasil. Mengirim foto & video ke Drive…"); }
   else if (GD.justLoggedIn) { goScreen("atur"); toast(sw ? "Akun baru tersambung. Semua foto & video dikirim ke Drive akun baru — biarkan aplikasi terbuka." : "Berhasil masuk Google. Menyinkronkan…"); setTimeout(() => $("cloudPanel").scrollIntoView({ block: "center" }), 300); }
   renderCloud();
   if (cloudOn() && GD.valid) setTimeout(() => cloudSync(false), GD.justLoggedIn ? 300 : 1500);
-  window.addEventListener("online", () => cloudSoon(1000));
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - cloudLast > 60000) cloudSoon(800); renderCloud(); });
+  /* Izin Google (token) hanya berlaku ±1 jam. Saat aplikasi dibuka/kembali dibuka dan izinnya habis (atau
+     tinggal <10 menit), aplikasi memperbarui sendiri: membuka halaman Google sebentar tanpa perlu memilih
+     akun (prompt=none), lalu kembali ke layar semula dan sinkron. Tidak dilakukan saat kamera/rekam/tinjau
+     terbuka, saat offline, atau bila percobaan terakhir gagal (<1 jam) — maka pita "Masuk Google" tampil. */
+  function autoRelogin() {
+    if (!GD.enabled || !GD.known || !navigator.onLine || document.visibilityState !== "visible") return false;
+    if (GD.valid && GD.expiresIn > 10 * 60000) return false;
+    if (document.documentElement.classList.contains("vf-open") || pending || !$("review").hidden || restamping || cloudBusy) return false;
+    if (Date.now() - (+lsGet("kka-autofail") || 0) < 3600000) return false;
+    let last = 0; try { last = +sessionStorage.getItem("kka-autorelog") || 0; sessionStorage.setItem("kka-autorelog", String(Date.now())); } catch (er) {}
+    if (Date.now() - last < 120000) return false; // cegah berulang-ulang
+    try { sessionStorage.setItem("kka-relog", screen); } catch (er) {}
+    GD.login(); return true;
+  }
+  if (!GD.justLoggedIn && !GD.loginError) setTimeout(autoRelogin, 1200);
+  window.addEventListener("online", () => { if (!autoRelogin()) cloudSoon(1000); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (autoRelogin()) return; if (Date.now() - cloudLast > 60000) cloudSoon(800); } renderCloud(); });
   setInterval(() => { if (document.visibilityState === "visible" && cloudOn() && GD.valid) cloudSync(false); else renderCloud(); }, 120000);
 })();
 
