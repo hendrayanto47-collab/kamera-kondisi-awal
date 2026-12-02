@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.34.0 · 3 Des 2026";
+const APP_VERSION = "2.35.0 · 3 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -636,7 +636,8 @@ function renderTabs() {
     $("tabs").innerHTML = modeBtn + items.map(x => {
       if (x.pct != null) return `<button type="button" role="tab" data-view="${x.pct}" class="tab${view === x.pct ? " on" : ""}"><b>${dsShort(x.ds)}</b><small>= ${pn(x.pct)}%</small></button>`;
       const n = stageKeys(x.ds).length, m = sameDayPct(x.ds).length;
-      return `<button type="button" role="tab" data-view="${x.ds}" class="tab${view === x.ds ? " on" : ""}"><b>${x.ds === today ? "Hari ini" : dsShort(x.ds)}</b><small>${n} foto${m ? ` +${m}` : ""}</small></button>`;
+      const w = weekNo(dsDate(x.ds).getTime());
+      return `<button type="button" role="tab" data-view="${x.ds}" class="tab${view === x.ds ? " on" : ""}"><b>${x.ds === today ? "Hari ini" : dsShort(x.ds)}</b><small>${w ? `M${w} · ` : ""}${n} foto${m ? ` +${m}` : ""}</small></button>`;
     }).join("");
     setTimeout(() => { const on = $("tabs").querySelector(".tab.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }, 0);
     return;
@@ -813,7 +814,7 @@ function renderCalDay(ix) {
   const [y, m, d] = calSel.split("-").map(Number), dt = new Date(y, m - 1, d), it = (ix || calIndex()).get(calSel) || { k: [], r: [], v: [] };
   const h = hNum(dt.getTime()), thumbs = ks => `<div class="calth">${ks.sort((a, b) => photos.get(a).t - photos.get(b).t).map(k => `<button type="button" data-view-k="${esc(k)}"><img src="${photos.get(k).url}" alt=""></button>`).join("")}</div>`;
   const groups = (ks, label) => { const g = new Map(); ks.forEach(k => { const L = label(k); if (!g.has(L)) g.set(L, []); g.get(L).push(k); }); return [...g]; };
-  let html = `<div class="caldh"><b>${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${h ? ` · H${h}` : ""}</b><button type="button" class="calnav" data-calx aria-label="Tutup">✕</button></div>`;
+  let html = `<div class="caldh"><b>${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${h ? ` · H${h} · minggu ke-${Math.ceil(h / 7)}` : ""}</b><button type="button" class="calnav" data-calx aria-label="Tutup">✕</button></div>`;
   if (!it.k.length && !it.r.length && !it.v.length) html += `<p class="hint">Tidak ada foto atau video di tanggal ini.</p>`;
   if (it.k.length) html += `<p class="calgl"><i class="d-k"></i>Foto kegiatan <small>${it.k.length} foto — tampil di daftar bawah</small></p>`;
   for (const [L, ks] of groups(it.r, k => { const q = parseKey(k); return `${stageName(q.st)} · ${roomName(q.pid)}`; })) html += `<p class="calgl"><i class="d-r"></i>${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`;
@@ -826,25 +827,30 @@ $("calNext").addEventListener("click", () => { calMonth = new Date(calMonth.getF
 $("calSec").addEventListener("click", e => {
   const c = e.target.closest("[data-cal]"), x = e.target.closest("[data-calx]"), v = e.target.closest("[data-calvid]"), vk = e.target.closest("[data-view-k]");
   if (vk) { openViewer(vk.dataset.viewK); return; }
-  if (c) { calSel = c.dataset.cal; kegAll = false; render(); setTimeout(() => $("calDay").scrollIntoView({ behavior: "smooth", block: "nearest" }), 30); }
+  if (c) { calSel = c.dataset.cal; kegAll = false; kegWeek = null; render(); setTimeout(() => $("calDay").scrollIntoView({ behavior: "smooth", block: "nearest" }), 30); }
   if (x) { calSel = null; kegAll = true; render(); }
   if (v) { goScreen("video"); setTimeout(() => { const el = document.querySelector(`[data-vkey="${CSS.escape(v.dataset.calvid)}"], [data-rvplay="${CSS.escape(v.dataset.calvid)}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80); }
 });
 
 /* Daftar foto kegiatan mengikuti tanggal yang dipilih di kalender (bawaan: hari ini).
    "Semua tanggal" menampilkan seluruh foto seperti sebelumnya. */
-let kegAll = false;
-function kegShownKeys() { return kegAll || !calSel ? kegKeys() : kegKeys().filter(k => dKey(photos.get(k).t) === calSel); }
+let kegAll = false, kegWeek = null; // kegWeek: nomor minggu yang dipilih (tampilan per minggu)
+function kegShownKeys() {
+  if (kegWeek) return kegKeys().filter(k => weekNo(photos.get(k).t) === kegWeek);
+  return kegAll || !calSel ? kegKeys() : kegKeys().filter(k => dKey(photos.get(k).t) === calSel);
+}
 function renderKeg() {
-  if (!kegAll && !calSel) calSel = dKey(Date.now());
+  if (!kegAll && !calSel && !kegWeek) calSel = dKey(Date.now());
   renderCal();
   const keys = kegShownKeys(), today = dKey(Date.now());
   renderKegChips(); renderKegLoc(); renderKegDay();
-  { const head = $("kegListHead");
-    if (kegAll || !calSel) head.innerHTML = `<b>📁 Semua tanggal</b><small>${keys.length} foto kegiatan</small><button class="btn" type="button" data-kegday>📅 Hari ini saja</button>`;
+  { const head = $("kegListHead"), wNow = weekNo(Date.now());
+    const seg = cur => `<div class="seg kegseg"><button type="button" data-kegday class="${cur === "day" ? "on" : ""}">Hari</button>${profil.kegStart ? `<button type="button" data-kegweek="${kegWeek || wNow || 1}" class="${cur === "week" ? "on" : ""}">Minggu</button>` : ""}<button type="button" data-kegall class="${cur === "all" ? "on" : ""}">Semua</button></div>`;
+    if (kegWeek) head.innerHTML = `${seg("week")}<div class="wknav"><button type="button" class="calnav" data-kegweek="${Math.max(1, kegWeek - 1)}" ${kegWeek > 1 ? "" : "disabled"} aria-label="Minggu sebelumnya">‹</button><b>📆 ${weekLabel(kegWeek)}${kegWeek === wNow ? " (minggu ini)" : ""}</b><button type="button" class="calnav" data-kegweek="${kegWeek + 1}" ${wNow && kegWeek >= wNow ? "disabled" : ""} aria-label="Minggu berikutnya">›</button></div><small>${keys.length} foto kegiatan</small>`;
+    else if (kegAll || !calSel) head.innerHTML = `${seg("all")}<b>📁 Semua tanggal${profil.kegStart ? " — dikelompokkan per minggu" : ""}</b><small>${keys.length} foto kegiatan</small>`;
     else { const [y, m, d] = calSel.split("-").map(Number), dt = new Date(y, m - 1, d), h = hNum(dt.getTime());
-      head.innerHTML = `<b>📅 ${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${calSel === today ? " (hari ini)" : ""}${h ? ` · H${h}` : ""}</b><small>${keys.length} foto kegiatan</small><button class="btn ghost" type="button" data-kegall>Semua tanggal</button>`; } }
-  $("kegList").innerHTML = keys.length ? kegGroups(keys).map(([f, ks]) => `<section class="keggroup">
+      head.innerHTML = `${seg("day")}<b>📅 ${HARI[dt.getDay()]}, ${d} ${BULAN[m - 1]} ${y}${calSel === today ? " (hari ini)" : ""}${h ? ` · H${h} · minggu ke-${Math.ceil(h / 7)}` : ""}</b><small>${keys.length} foto kegiatan</small>`; } }
+  const groupsHtml = ks0 => kegGroups(ks0).map(([f, ks]) => `<section class="keggroup">
     <div class="keghead advbox"><b>📁 ${esc(f)}</b><small>${ks.length} foto</small>
       <button class="btn adv" type="button" data-kegshare="${esc(f)}">Unggah ke Drive</button>
       <button class="btn" type="button" data-keggal="${esc(f)}">Simpan ke galeri</button>
@@ -856,7 +862,11 @@ function renderKeg() {
     return `<figure class="kegitem"><button type="button" class="shot has" data-view-k="${esc(k)}" aria-label="Lihat ${esc(ph.cap || "foto kegiatan")}">
       <img src="${ph.url}" alt="">${ph.bad ? '<span class="badph">Foto rusak — hapus lalu impor ulang</span>' : ""}${ph.up || ph.gs ? '<span class="sync ok">✓ Drive</span>' : ""}${ph.gal ? '<span class="galmark">📥 Galeri</span>' : ""}${ph && ph.orig && !ph.raw ? `<span class="v2mark" title="Tersimpan dengan stamp dan tanpa stamp">2 versi</span>` : ""}</button>
       <figcaption>${ph.room ? `<b class="kroom">${esc(roomName(ph.room))} · ${esc(kegAngle(ph))}</b>` : ""}<small>${tgl(ph.t)} ${jam(ph.t)}${ph.away ? " · 📍 luar sekolah" : ""}</small></figcaption></figure>`;
-  }).join("")}</div></section>`).join("") : kegAll || !calSel ? `<p class="hint">Belum ada foto kegiatan. Pilih atau ketik keterangan di atas, lalu ketuk <b>Ambil foto kegiatan</b>.</p>`
+  }).join("")}</div></section>`).join("");
+  // "Semua": dikelompokkan per minggu (terbaru dulu)
+  const byWeek = () => { const g = new Map(); keys.forEach(k => { const w = weekNo(photos.get(k).t) || 0; if (!g.has(w)) g.set(w, []); g.get(w).push(k); });
+    return [...g].sort((a, b) => b[0] - a[0]).map(([w, ks]) => `<h3 class="wkhead"><button type="button" data-kegweek="${w}">${w ? weekLabel(w) : "Sebelum H1"} <small>${ks.length} foto ›</small></button></h3>${groupsHtml(ks)}`).join(""); };
+  $("kegList").innerHTML = keys.length ? ((kegAll || !calSel) && !kegWeek && profil.kegStart ? byWeek() : groupsHtml(keys)) : kegWeek ? `<p class="hint">Belum ada foto kegiatan di minggu ini.</p>` : kegAll || !calSel ? `<p class="hint">Belum ada foto kegiatan. Pilih atau ketik keterangan di atas, lalu ketuk <b>Ambil foto kegiatan</b>.</p>`
     : `<p class="hint">Belum ada foto kegiatan di tanggal ini. Ketuk tanggal lain di kalender, atau <b>Semua tanggal</b>.</p>`;
   $("tCount").textContent = keys.length; $("tOf").hidden = true; $("tUnit").textContent = "foto kegiatan";
   $("tBar").style.width = keys.length ? "100%" : "0";
@@ -865,8 +875,10 @@ function renderKeg() {
     : "Foto kegiatan: rapat, pekerjaan berlangsung, material datang, serah terima.";
 }
 document.addEventListener("click", e => {
-  if (e.target.closest("[data-kegall]")) { kegAll = true; calSel = null; render(); }
-  if (e.target.closest("[data-kegday]")) { kegAll = false; calSel = dKey(Date.now()); calMonth = null; render(); }
+  if (e.target.closest("[data-kegall]")) { kegAll = true; kegWeek = null; calSel = null; render(); }
+  if (e.target.closest("[data-kegday]")) { kegAll = false; kegWeek = null; calSel = dKey(Date.now()); calMonth = null; render(); }
+  const wk = e.target.closest("[data-kegweek]");
+  if (wk && !wk.disabled) { kegWeek = +wk.dataset.kegweek || 1; kegAll = false; calSel = null; render(); $("kegListHead").scrollIntoView({ behavior: "smooth", block: "start" }); }
 });
 /* ---------- Nomor hari pekerjaan (H1, H2, …) otomatis dari tanggal mulai ---------- */
 const H_RE = /^H\s?(\d+)\s+(.+)$/i;
@@ -877,6 +889,16 @@ function hNum(ms) {
   const n = Math.round((dayStart(ms) - new Date(y, m - 1, d).getTime()) / 86400000) + 1;
   return n >= 1 ? n : null;
 }
+/* Minggu ke-N pekerjaan: hari H1–H7 = minggu ke-1, H8–H14 = minggu ke-2, dst. */
+const weekNo = ms => { const h = hNum(ms); return h ? Math.ceil(h / 7) : null; };
+function weekRange(n) { // [awal, akhir] (ms) minggu ke-n
+  if (!profil.kegStart) return null;
+  const [y, m, d] = profil.kegStart.split("-").map(Number), a = new Date(y, m - 1, d + (n - 1) * 7), b = new Date(y, m - 1, d + n * 7 - 1);
+  return [a.getTime(), b.getTime()];
+}
+const BLN3W = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+function weekLabel(n) { const r = weekRange(n); if (!r) return `Minggu ke-${n}`; const a = new Date(r[0]), b = new Date(r[1]);
+  return `Minggu ke-${n} · ${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + BLN3W[a.getMonth()] : ""}–${b.getDate()} ${BLN3W[b.getMonth()]}`; }
 const withH = (cap, ms) => { const n = hNum(ms); if (!n) return cap; const mm = cap.match(H_RE); return `H${n} ${mm ? mm[2] : cap}`; };
 // Foto berjudul "H<angka> …" yang angkanya tidak cocok dengan tanggal fotonya
 function hFixes() {
@@ -2769,7 +2791,7 @@ function viewKeys() {
 }
 // plain: versi tanpa stamp (foto asli). Foto galeri yang disimpan apa adanya (raw) ikut sebagaimana aslinya.
 async function makeViewZip(plain) {
-  const rootName = (screen === "kegiatan" ? `Foto Kegiatan - ${clean(profil.nama || "Sekolah")}`
+  const rootName = (screen === "kegiatan" ? `Foto Kegiatan${kegWeek ? ` Minggu ke-${kegWeek}` : ""} - ${clean(profil.nama || "Sekolah")}`
     : view === 0 ? `Foto Kondisi Awal - ${clean(profil.nama || "Sekolah")}` : isDS(view) ? `Foto ${dsIso(view)} - ${clean(profil.nama || "Sekolah")}` : `Foto Progres ${pn(view)}% - ${clean(profil.nama || "Sekolah")}`) + (plain ? " (tanpa stamp)" : "");
   const entries = []; let first = Infinity, miss = 0, asis = 0;
   for (const k of viewKeys()) {

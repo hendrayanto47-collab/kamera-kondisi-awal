@@ -499,3 +499,11 @@ body{padding-top:0;-webkit-tap-highlight-color:transparent}
 .keglisthead small{color:var(--muted);flex:1 1 auto}
 .tab.tabmode{border-style:dashed}
 .update.relog{background:#b45309;top:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+
+/* Kegiatan per minggu */
+.kegseg{flex:1 1 100%;margin-bottom:4px}
+.wknav{display:flex;align-items:center;gap:8px;flex:1 1 100%}
+.wknav b{flex:1;text-align:center;font-size:15px}
+.wkhead{margin:14px 2px 4px;font-size:15px}
+.wkhead button{all:unset;cursor:pointer;display:flex;gap:8px;align-items:baseline;color:var(--ink);font-weight:800}
+.wkhead small{color:var(--muted);font-weight:500}
