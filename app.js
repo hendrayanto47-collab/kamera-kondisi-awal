@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.33.1 · 2 Des 2026";
+const APP_VERSION = "2.33.2 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -570,6 +570,9 @@ function dateStages() {
   return [...set].sort((a, b) => b - a); // -20261114 > -20261202 → lama dulu
 }
 const dayPct = () => (profil.dayPct && typeof profil.dayPct === "object" ? profil.dayPct : {});
+// Foto ruangan yang diambil pada tanggal itu tapi tersimpan langsung di tahap persen (mis. dari HP versi lama)
+const sameDayPct = ds => [...photos.keys()].filter(k => { if (k.startsWith("#")) return false; const q = parseKey(k), ph = photos.get(k);
+  return !isDS(q.st) && inPaket(k) && ph && ph.t && dsOf(ph.t) === ds; });
 function renderTabs() {
   const cnt = st => paket.reduce((s, p) => s + reqCount(p, st), 0);
   const totalOf = st => paket.reduce((s, p) => s + reqAngles(p, st).length, 0);
@@ -586,8 +589,8 @@ function renderTabs() {
     $("tabs").classList.add("scroll"); $("tabs").style.gridTemplateColumns = "";
     $("tabs").innerHTML = modeBtn + items.map(x => {
       if (x.pct != null) return `<button type="button" role="tab" data-view="${x.pct}" class="tab${view === x.pct ? " on" : ""}"><b>${dsShort(x.ds)}</b><small>= ${pn(x.pct)}%</small></button>`;
-      const n = stageKeys(x.ds).length;
-      return `<button type="button" role="tab" data-view="${x.ds}" class="tab${view === x.ds ? " on" : ""}"><b>${x.ds === today ? "Hari ini" : dsShort(x.ds)}</b><small>${n} foto</small></button>`;
+      const n = stageKeys(x.ds).length, m = sameDayPct(x.ds).length;
+      return `<button type="button" role="tab" data-view="${x.ds}" class="tab${view === x.ds ? " on" : ""}"><b>${x.ds === today ? "Hari ini" : dsShort(x.ds)}</b><small>${n} foto${m ? ` +${m}` : ""}</small></button>`;
     }).join("");
     setTimeout(() => { const on = $("tabs").querySelector(".tab.on"); if (on) on.scrollIntoView({ inline: "center", block: "nearest" }); }, 0);
     return;
@@ -701,6 +704,8 @@ function renderPaket(st) {
   const kurang = paket.filter(p => reqCount(p, st) < reqAngles(p, st).length).length;
   $("dockMsg").textContent = !profil.nama
     ? "Isi dulu nama sekolah dan NPSN, lalu ketuk kotak foto untuk membuka kamera."
+    : isDS(st) && sameDayPct(st).length ? (() => { const g = {}; sameDayPct(st).forEach(k => { const x = parseKey(k).st; g[x] = (g[x] || 0) + 1; });
+        return `Tanggal ${dsLong(st)} juga ada foto yang langsung tersimpan di: ${Object.entries(g).map(([x, n]) => `${stageName(+x)} (${n} foto)`).join(", ")}. Lihat di tab persen itu.`; })()
     : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, samping, belakang, dalam). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
     : !anyPhoto ? (st ? `Tahap ${pn(st)}%: foto wajib Tampak Depan, Samping, Belakang, dan Dalam Ruangan. Foto 0% tampil samar di kamera sebagai acuan bila ada.` : "Ketuk kotak foto untuk membuka kamera. Foto langsung diberi cap identitas.")
     : kurang ? `${stageName(st)}: ${kurang} menu paket belum lengkap foto wajibnya.`
