@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.35.0 · 3 Des 2026";
+const APP_VERSION = "2.36.0 · 3 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -692,7 +692,7 @@ function renderHeader() {
 function render() {
   const sc = screen;
   $("scrFoto").hidden = sc !== "foto"; $("scrKeg").hidden = sc !== "kegiatan";
-  $("scrVid").hidden = sc !== "video"; $("scrSet").hidden = sc !== "atur"; $("scrUp").hidden = sc !== "unggah";
+  $("scrVid").hidden = sc !== "video"; $("scrSet").hidden = sc !== "atur"; $("scrUp").hidden = sc !== "unggah"; $("scrRk").hidden = sc !== "rekap";
   $("tabs").hidden = sc !== "foto";
   $("sumCard").hidden = !(sc === "foto" || sc === "kegiatan");
   document.body.dataset.screen = sc;
@@ -702,6 +702,7 @@ function render() {
   if (sc === "kegiatan") { $("eyebrowStage").textContent = "Dokumentasi kegiatan"; renderKeg(); }
   if (sc === "video") renderVid();
   if (sc === "unggah") renderUp();
+  if (sc === "rekap") renderRk();
   renderTrash(); renderHeader();
   renderCloud(); renderFix(); renderOldStamp(); renderWrongLoc(); renderKoorWarn();
   $("fixBox").hidden = $("fixBox").hidden || sc === "atur";
@@ -1975,6 +1976,104 @@ document.addEventListener("click", e => {
   mb.textContent = mb.classList.contains("iconbtn") ? (open ? "✕" : "⋯") : (open ? "▲ Tutup" : "⋯ Lainnya");
 });
 applyUi();
+
+/* ---------- Rekap mingguan / bulanan ----------
+   Mengumpulkan SEMUA dokumentasi dalam satu periode: foto ruangan (menu Foto, semua tahap & tanggal),
+   foto kegiatan, dan video (per ruangan & bebas), lalu bisa dijadikan video progres, disimpan ke galeri, atau ZIP. */
+let rkMode = "week", rkWeek = null, rkMonth = null;
+try { const m = localStorage.getItem("kka-rkmode"); if (m === "month") rkMode = "month"; } catch (e) {}
+function rkRange() { // [awal ms, akhir ms, judul, keterangan]
+  if (rkMode === "week") {
+    if (!rkWeek) rkWeek = weekNo(Date.now()) || 1;
+    const r = weekRange(rkWeek);
+    if (r) { const a = new Date(r[0]); a.setHours(0, 0, 0, 0); const b = new Date(r[1]); b.setHours(23, 59, 59, 999);
+      return [a.getTime(), b.getTime(), `Minggu ke-${rkWeek}`, weekLabel(rkWeek).replace(/^Minggu ke-\d+ · /, "") + ` · H${(rkWeek - 1) * 7 + 1}–H${rkWeek * 7}`]; }
+    // belum ada tanggal H1: minggu kalender (Senin–Minggu) mundur dari minggu ini
+    const now = new Date(); now.setHours(0, 0, 0, 0); const mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7) - (rkWeek - 1) * 7);
+    const sun = new Date(mon); sun.setDate(mon.getDate() + 6); sun.setHours(23, 59, 59, 999);
+    return [mon.getTime(), sun.getTime(), rkWeek === 1 ? "Minggu ini" : `${rkWeek - 1} minggu lalu`, `${mon.getDate()} ${BLN3W[mon.getMonth()]}–${sun.getDate()} ${BLN3W[sun.getMonth()]}`];
+  }
+  if (!rkMonth) { const d = new Date(); rkMonth = [d.getFullYear(), d.getMonth()]; }
+  const a = new Date(rkMonth[0], rkMonth[1], 1), b = new Date(rkMonth[0], rkMonth[1] + 1, 0, 23, 59, 59, 999);
+  return [a.getTime(), b.getTime(), `${BULAN[rkMonth[1]]} ${rkMonth[0]}`, `1–${b.getDate()} ${BULAN[rkMonth[1]]}`];
+}
+function rkItems() {
+  const [a, b] = rkRange(), inR = t => t && t >= a && t <= b;
+  const room = [], keg = [], vid = [];
+  for (const [k, ph] of photos) { if (!ph || ph.bad || !inR(ph.t)) continue; const q = parseKey(k);
+    if (q.keg) keg.push(k); else if (paket.some(p => p.id === q.pid)) room.push(k); }
+  for (const [k, v] of videos) if (v && !v.report && inR(v.t)) vid.push(k);
+  const byT = (m) => (x, y) => m.get(x).t - m.get(y).t;
+  return { room: room.sort(byT(photos)), keg: keg.sort(byT(photos)), vid: vid.sort(byT(videos)) };
+}
+function renderRk() {
+  document.querySelectorAll("[data-rkmode]").forEach(b => b.classList.toggle("on", b.dataset.rkmode === rkMode));
+  const [, , title, sub] = rkRange(), it = rkItems(), nPh = it.room.length + it.keg.length;
+  $("rkTitle").textContent = title; $("rkRange").textContent = sub;
+  const wNow = weekNo(Date.now()) || 1, d = new Date();
+  $("rkNext").disabled = rkMode === "week" ? rkWeek >= wNow && !!profil.kegStart || (!profil.kegStart && rkWeek <= 1) : rkMonth[0] * 12 + rkMonth[1] >= d.getFullYear() * 12 + d.getMonth();
+  $("rkPrev").disabled = rkMode === "week" && profil.kegStart && rkWeek <= 1;
+  $("rkCount").innerHTML = `<span><i class="d-r"></i>${it.room.length} foto ruangan</span><span><i class="d-k"></i>${it.keg.length} foto kegiatan</span><span><i class="d-v"></i>${it.vid.length} video</span>`;
+  const sc = rkScenes(true), dur = sc.reduce((x, y) => x + y.sec, 0);
+  $("rkMake").disabled = !(nPh + it.vid.length); $("rkGal").disabled = !nPh; $("rkZip").disabled = !nPh;
+  $("rkEst").textContent = nPh + it.vid.length ? `Isi: ${nPh} foto${it.vid.length ? ` + ${it.vid.length} video (cuplikan 6 detik)` : ""} · durasi ±${fmtDur(dur)}. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.`
+    : "Belum ada foto atau video di periode ini.";
+  $("rkLogo").disabled = !profil.logo; if (!profil.logo) $("rkLogo").checked = false;
+  const thumbs = ks => `<div class="calth">${ks.map(k => `<button type="button" data-view-k="${esc(k)}"><img src="${photos.get(k).url}" alt="" loading="lazy"></button>`).join("")}</div>`;
+  const grp = (ks, lab) => { const g = new Map(); ks.forEach(k => { const L = lab(k); if (!g.has(L)) g.set(L, []); g.get(L).push(k); }); return [...g]; };
+  let html = "";
+  if (it.room.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-r"></i>Foto ruangan <small>${it.room.length}</small></h3>${grp(it.room, k => roomName(parseKey(k).pid)).map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
+  if (it.keg.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-k"></i>Foto kegiatan <small>${it.keg.length}</small></h3>${grp(it.keg, k => photos.get(k).cap || "Kegiatan").map(([L, ks]) => `<p class="calgl">${esc(L)} <small>${ks.length} foto</small></p>${thumbs(ks)}`).join("")}</section>`;
+  if (it.vid.length) html += `<section class="card-s"><h3 class="calgl"><i class="d-v"></i>Video <small>${it.vid.length}</small></h3><ul class="calvid">${it.vid.map(k => { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room);
+    return `<li><button type="button" data-calvid="${esc(k)}">🎥 ${esc(p ? `${p.nama}${v.shot ? " · " + v.shot : ""}` : v.title || "Video")} <small>${tgl(v.t)} · ${fmtDur(v.dur || 0)}</small></button></li>`; }).join("")}</ul></section>`;
+  $("rkList").innerHTML = html;
+}
+// Adegan video progres: urut waktu, tanpa tanggal di layar (sesuai permintaan), foto 2,5 dtk, video cuplikan 6 dtk
+function rkScenes(est) {
+  const [, , title, sub] = rkRange(), it = rkItems(), school = profil.nama || "Sekolah", plain = $("rkPlain").checked;
+  const sc = [], head = (kicker, t, lines, d = 3) => sc.push({ type: "title", kicker, title: t, lines, sec: d });
+  if (!est && profil.logo && $("rkLogo").checked) sc.push({ type: "logo", src: profil.logo, title: school, sub: `NPSN ${profil.npsn || "-"}${profil.wil ? "  ·  " + profil.wil : ""}`, sec: 9 });
+  else if (est && profil.logo && $("rkLogo").checked) sc.push({ type: "title", sec: 9 });
+  head(rkMode === "week" ? "PROGRES MINGGUAN · REVITALISASI SD 2026" : "PROGRES BULANAN · REVITALISASI SD 2026", `Progres ${title}`, [school, `${it.room.length + it.keg.length} foto · ${it.vid.length} video`]);
+  const all = [...it.room.map(k => ({ k, t: photos.get(k).t, p: 1 })), ...it.keg.map(k => ({ k, t: photos.get(k).t, p: 1 })), ...it.vid.map(k => ({ k, t: videos.get(k).t, p: 0 }))].sort((x, y) => x.t - y.t);
+  for (const x of all) {
+    if (x.p) { const ph = photos.get(x.k), q = parseKey(x.k);
+      const label = q.keg ? (ph.room ? `${ph.cap} · ${roomName(ph.room)}` : ph.cap || "Kegiatan") : `${roomName(q.pid)} · ${angleOf(q.ak, q.st).l}`;
+      sc.push({ type: "photo", blob: plain && ph.orig && !ph.raw ? ph.orig : ph.blob, label, badge: q.keg ? "KEGIATAN" : isDS(q.st) ? "HARIAN" : stShort(q.st), sec: 2.5 }); }
+    else { const v = videos.get(x.k), p = v.room && paket.find(z => z.id === v.room), d = Math.max(1, v.dur || 6), s2 = Math.min(6, d);
+      sc.push({ type: "clip", blob: (plain && v.plain) || v.blob, sec: s2, start: Math.min(1, Math.max(0, d - s2)), label: p ? p.nama : v.title || "Video" }); }
+  }
+  head("REVITALISASI SD 2026", school, [idLine().replace(school + "  ·  ", "")], 3);
+  return sc;
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-rkmode]"); if (!b) return;
+  rkMode = b.dataset.rkmode; try { localStorage.setItem("kka-rkmode", rkMode); } catch (er) {} renderRk(); });
+$("rkPrev").addEventListener("click", () => { if (rkMode === "week") rkWeek = profil.kegStart ? Math.max(1, rkWeek - 1) : rkWeek + 1; else { const d = new Date(rkMonth[0], rkMonth[1] - 1, 1); rkMonth = [d.getFullYear(), d.getMonth()]; } renderRk(); });
+$("rkNext").addEventListener("click", () => { if (rkMode === "week") rkWeek = profil.kegStart ? rkWeek + 1 : Math.max(1, rkWeek - 1); else { const d = new Date(rkMonth[0], rkMonth[1] + 1, 1); rkMonth = [d.getFullYear(), d.getMonth()]; } renderRk(); });
+["rkPlain", "rkLogo"].forEach(id => $(id).addEventListener("change", renderRk));
+$("scrRk").addEventListener("click", e => {
+  const vk = e.target.closest("[data-view-k]"); if (vk) { openViewer(vk.dataset.viewK); return; }
+  const v = e.target.closest("[data-calvid]");
+  if (v) { goScreen("video"); setTimeout(() => { const el = document.querySelector(`[data-vkey="${CSS.escape(v.dataset.calvid)}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80); }
+});
+$("rkMake").addEventListener("click", async () => {
+  KKAVid.unlockAudio();
+  const it = rkItems();
+  if (it.vid.length && !(await fetchVids(it.vid, "Video siap. Membuat video progres…"))) return;
+  const [, , title] = rkRange(), portrait = $("rkFmt").value === "port", mv = $("rkMusic").value;
+  const music = ["semangat", "tenang", "megah"].includes(mv) ? { kind: "gen", style: mv } : null;
+  KKAVid.makeReport(rkScenes(false), { portrait, music, onSaved: nv => saveVideo({ ...nv, title: `Video progres ${title}${portrait ? " (tegak 9:16)" : ""}`, report: true },
+    "Video progres tersimpan di menu Video (paling atas)."), onError: m => toast(m) });
+});
+$("rkGal").addEventListener("click", () => { const it = rkItems(), [, , title] = rkRange(); saveToGallery([...it.room, ...it.keg].map(phItem), `Rekap ${title}`); });
+$("rkZip").addEventListener("click", async () => {
+  const it = rkItems(), [, , title] = rkRange(), root = `Rekap ${title} - ${clean(profil.nama || "Sekolah")}`;
+  const entries = [...it.room, ...it.keg].map(k => { const ph = photos.get(k), q = parseKey(k);
+    const sub = q.keg ? `Foto kegiatan/${kegFolder(ph)}${kegSub(ph)}` : `Foto ruangan/${clean(roomName(q.pid))}`;
+    return { path: `${root}/${sub}/${fname(k)}`, blob: ph.blob, date: new Date(ph.t) }; });
+  if (!entries.length) return;
+  toast("Menyusun ZIP…"); download(`${root}.zip`, await window.makeZip(entries));
+});
 
 /* ---------- Musik latar video ---------- */
 let musicFile = null; // lagu dari HP: hanya untuk sesi ini (tidak disimpan)
