@@ -498,3 +498,4 @@ body{padding-top:0;-webkit-tap-highlight-color:transparent}
 .keglisthead b{font-size:15px;flex:1 1 100%}
 .keglisthead small{color:var(--muted);flex:1 1 auto}
 .tab.tabmode{border-style:dashed}
+.update.relog{background:#b45309;top:auto;bottom:calc(64px + env(safe-area-inset-bottom,0px))}

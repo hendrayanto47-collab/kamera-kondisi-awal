@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.33.0 · 2 Des 2026";
+const APP_VERSION = "2.33.1 · 2 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -2812,6 +2812,7 @@ $("shareAllBtn").onclick = () => {
        Kegiatan/<judul kegiatan>/, Video lainnya/, _data-aplikasi.json (daftar ruang, tahap, profil)
    Tiap file diberi appProperties (npsn, kind, k = kunci di aplikasi, dst.) agar HP lain bisa memetakannya kembali.
    Catatan: dideklarasikan dengan function/var karena saveState() & persist() bisa terpanggil sebelum blok ini dijalankan. */
+const isNetErr = e => /fetch|network|timeout|abort|Load failed|Failed to fetch/i.test((e && e.message) || "") || (e && (e.name === "TimeoutError" || e.name === "AbortError"));
 var cloudBusy = false, cloudAgain = false, cloudTimer = null, cloudApplying = false, cloudMsg = "", cloudProg = "", cloudLast = 0, cloudForce = false;
 function cloudOn() { return !!(window.GD && GD.enabled && GD.known); }
 function cloudSoon(ms) { if (!cloudOn() || cloudApplying) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(() => cloudSync(false), ms || 4000); }
@@ -2851,7 +2852,7 @@ async function cloudSync(manual) {
   if (!npsn || !profil.nama) { cloudMsg = "Isi nama sekolah dan NPSN dulu."; renderCloud(); if (manual) toast(cloudMsg); return; }
   cloudBusy = true; cloudProg = "Memeriksa Drive…"; renderCloud();
   let wake = null; try { if (navigator.wakeLock) wake = await navigator.wakeLock.request("screen"); } catch (e) {}
-  let up = 0, down = 0, gone = 0, kept = 0;
+  let up = 0, down = 0, gone = 0, kept = 0; const skipped = [];
   try {
     if (!GD.email) await GD.me();
     // Kunci sinkron = akun Google + NPSN. Bila akun atau sekolah berganti: mulai folder baru, semua dikirim ulang
@@ -2938,7 +2939,9 @@ async function cloudSync(manual) {
     const pulls = [...byK].sort((x, y) => ((x[1].main || {}).appProperties?.kind === "video") - ((y[1].main || {}).appProperties?.kind === "video"));
     let lastPaint = 0;
     const paint = () => { if (Date.now() - lastPaint > 1500) { lastPaint = Date.now(); render(); } };
-    await Promise.all([0, 1, 2].map(async () => { while (pulls.length) { const [k, e] = pulls.shift(); await pullOne(k, e); } }));
+    // satu file yang bermasalah tidak boleh menghentikan sinkron file lain
+    await Promise.all([0, 1, 2].map(async () => { while (pulls.length) { const [k, e] = pulls.shift();
+      try { await pullOne(k, e); } catch (er) { if (er instanceof GD.AuthError || isNetErr(er)) throw er; skipped.push(`unduh ${k}: ${er.message}`); } } }));
 
     // ---- 3) Yang sudah dihapus di HP lain ikut dihapus di sini
     // Hanya dihapus bila file Drive-nya ada di Sampah DAN dihapus lewat aplikasi (tanda del=1).
@@ -3056,7 +3059,8 @@ async function cloudSync(manual) {
       while (jobs.length && !firstErr) {
         const j = jobs.shift();
         try { await j.run(); up++; tick(); }
-        catch (e) { if (e instanceof GD.AuthError) firstErr = e; else firstErr = firstErr || e; }
+        catch (e) { // sesi habis / sinyal putus: hentikan & coba lagi nanti; kesalahan lain: lewati file itu saja
+          if (e instanceof GD.AuthError || isNetErr(e)) firstErr = firstErr || e; else { skipped.push(e.message || String(e)); console.warn("sinkron dilewati:", e); } }
       }
     };
     await Promise.all([worker(), worker(), worker()]);
@@ -3072,10 +3076,11 @@ async function cloudSync(manual) {
     }
     cloudLast = Date.now();
     cloudMsg = up || down || gone || kept ? [up && `${up} terkirim`, down && `${down} baru dari HP lain`, gone && `${gone} dihapus`, kept && `${kept} yang dibuang di Drive dikirim ulang (masih ada di HP)`].filter(Boolean).join(" · ") : "Sudah sama dengan Drive";
+    if (skipped.length) { cloudMsg += ` · ${skipped.length} file gagal (dicoba lagi nanti): ${skipped[0].slice(0, 80)}`; cloudSoon(120000); }
     if (down) toast(`${down} foto/video baru dari HP lain.`);
     else if (manual) toast(cloudMsg + ".");
   } catch (e) {
-    const net = /fetch|network|timeout|abort|Load failed/i.test(e.message || "") || e.name === "TimeoutError" || e.name === "AbortError";
+    const net = isNetErr(e);
     cloudMsg = e instanceof GD.AuthError ? "Sesi Google berakhir — ketuk Masuk lagi."
       : net ? "Sinyal lemah/terputus — foto aman di HP, dikirim otomatis saat sinyal kembali." : "Gagal sinkron: " + e.message;
     if (net) cloudSoon(60000); // coba lagi otomatis
@@ -3101,6 +3106,10 @@ function renderCloud() {
     : [pend ? `${pend} antre dikirim` : "Semua tersinkron", cloudMsg && cloudMsg !== "Sudah sama dengan Drive" ? cloudMsg : "",
       cloudLast ? "terakhir " + jam(cloudLast) : ""].filter(Boolean).join(" · ");
   $("cloudRelogin").hidden = GD.valid;
+  /* Token Google hanya berlaku ±1 jam: bila habis, sinkron berhenti diam-diam. Tampilkan pita peringatan
+     di semua layar selama ada foto/video yang belum terkirim, satu ketukan untuk masuk lagi. */
+  $("relogBar").hidden = GD.valid || !pend;
+  if (!GD.valid && pend) $("relogMsg").textContent = `Sesi Google berakhir — ${pend} foto/video belum terkirim ke Drive.`;
   $("cloudSyncBtn").hidden = !GD.valid; $("cloudSyncBtn").disabled = cloudBusy;
   $("cloudSwitch").hidden = !GD.valid;
   { const rem = [...videos.values()].filter(v => v.remote && !v.blob);
@@ -3119,6 +3128,11 @@ function cloudLoginGo() {
 $("cloudLoginBtn").addEventListener("click", () => { cloudForce = true; cloudLoginGo(); });
 $("cloudRelogin").addEventListener("click", cloudLoginGo);
 $("cloudSyncBtn").addEventListener("click", () => cloudSync(true));
+$("relogBtn").addEventListener("click", () => {
+  if (pending || !$("review").hidden) return toast("Simpan atau batalkan foto yang sedang ditinjau dulu.");
+  try { sessionStorage.setItem("kka-relog", screen); } catch (er) {}
+  GD.login(); // kembali ke aplikasi otomatis, lalu sinkron berlanjut
+});
 $("cloudOut").addEventListener("click", e => {
   const b = e.currentTarget;
   if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Yakin keluar?"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Keluar"; }, 3000); return; }
@@ -3166,7 +3180,9 @@ $("cloudSwitch").addEventListener("click", e => {
   if (!window.GD || !GD.enabled) { renderCloud(); return; }
   if (GD.loginError) { cloudForce = true; toast(GD.loginError === "access_denied" ? "Masuk Google dibatalkan." : "Perlu memilih akun Google lagi — ketuk Masuk."); }
   let sw = false; try { sw = sessionStorage.getItem("kka-switching") === "1"; sessionStorage.removeItem("kka-switching"); } catch (e) {}
-  if (GD.justLoggedIn) { goScreen("atur"); toast(sw ? "Akun baru tersambung. Semua foto & video dikirim ke Drive akun baru — biarkan aplikasi terbuka." : "Berhasil masuk Google. Menyinkronkan…"); setTimeout(() => $("cloudPanel").scrollIntoView({ block: "center" }), 300); }
+  let relog = null; try { relog = sessionStorage.getItem("kka-relog"); sessionStorage.removeItem("kka-relog"); } catch (er) {}
+  if (GD.justLoggedIn && relog) { goScreen(relog); toast("Masuk Google lagi berhasil. Mengirim foto & video ke Drive…"); }
+  else if (GD.justLoggedIn) { goScreen("atur"); toast(sw ? "Akun baru tersambung. Semua foto & video dikirim ke Drive akun baru — biarkan aplikasi terbuka." : "Berhasil masuk Google. Menyinkronkan…"); setTimeout(() => $("cloudPanel").scrollIntoView({ block: "center" }), 300); }
   renderCloud();
   if (cloudOn() && GD.valid) setTimeout(() => cloudSync(false), GD.justLoggedIn ? 300 : 1500);
   window.addEventListener("online", () => cloudSoon(1000));
