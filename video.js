@@ -392,13 +392,14 @@
         s.vid = v;
       })();
       else if (s.type === "logo") s.ready = prepLogo(s);
+      else if (s.type === "compare") s.ready = Promise.all([createImageBitmap(s.blob), createImageBitmap(s.blob2)]).then(([a, b]) => { s.img = a; s.img2 = b; }, () => {});
       else if (s.blob) s.ready = createImageBitmap(s.blob).then(b => { s.img = b; }, () => {});
       else s.ready = Promise.resolve();
       return s.ready;
     };
     const free = s => {
       if (s.vid) { s.vid.pause(); s.vid.removeAttribute("src"); try { s.vid.load(); } catch (e) {} URL.revokeObjectURL(s.url); s.vid = null; }
-      if (s.img && s.img.close) s.img.close(); s.img = null; s.ready = null; s.logo = s.shine = null;
+      if (s.img && s.img.close) s.img.close(); if (s.img2 && s.img2.close) s.img2.close(); s.img = s.img2 = null; s.ready = null; s.logo = s.shine = null;
     };
     const FADE = 0.6;
     const total = scenes.reduce((a, s) => a + s.sec, 0);
@@ -617,7 +618,18 @@
         return;
       }
       x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
-      if (s.type === "clip") { const v = s.vid; if (v && v.videoWidth) fitDraw(v, v.videoWidth, v.videoHeight, 1); }
+      if (s.type === "compare" && s.img && s.img2) { // sebelum ↔ sesudah: garis geser membuka foto sesudah, lalu berhenti di tengah
+        const f = t < 0.6 ? 0 : t < 2.4 ? ease((t - 0.6) / 1.8) : t < 3.0 ? 1 : 1 - 0.5 * ease((t - 3.0) / 0.9), wx = Math.round(W * f);
+        fitDraw(s.img, s.img.width, s.img.height, 1.02);
+        x.save(); x.beginPath(); x.rect(0, 0, wx, H); x.clip(); fitDraw(s.img2, s.img2.width, s.img2.height, 1.02); x.restore();
+        if (wx > 0 && wx < W) { x.fillStyle = "#fff"; x.fillRect(wx - 2, 0, 4, H); x.beginPath(); x.arc(wx, H / 2, 22, 0, Math.PI * 2); x.fill();
+          x.fillStyle = "#1d2421"; x.font = "800 22px Arial, sans-serif"; x.textAlign = "center"; x.fillText("⇆", wx, H / 2 + 8); x.textAlign = "left"; }
+        const pill = (txt, col, px, right) => { x.font = "800 24px Arial, sans-serif"; const w = x.measureText(txt).width + 32, X = right ? W - px - w : px;
+          x.fillStyle = col; rrect(X, 36, w, 46, 23); x.fillStyle = "#1d2421"; x.fillText(txt, X + 16, 67); };
+        if (f < 0.98) pill("SEBELUM", "#f0a050", 36, true);
+        if (f > 0.02) pill("SESUDAH", "#4cc27e", 36, false);
+      }
+      else if (s.type === "clip") { const v = s.vid; if (v && v.videoWidth) fitDraw(v, v.videoWidth, v.videoHeight, 1); }
       else if (s.img) { // gerak perlahan bergantian: masuk/keluar & geser kiri/kanan
         const p = t / s.sec, dir = i % 4;
         const zoom = dir % 2 ? 1.08 - 0.06 * p : 1.02 + 0.06 * p, pan = (dir < 2 ? -1 : 1) * (p - 0.5) * 0.6;

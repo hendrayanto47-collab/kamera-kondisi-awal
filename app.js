@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.36.1 · 3 Des 2026";
+const APP_VERSION = "2.37.0 · 8 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1546,7 +1546,7 @@ function renderVid() {
   const rvSts = STAGES.filter(st => paket.some(p => roomClips(p.id, st).length));
   const rvOpts = [...(keys.length ? [["vb", "Gabungan video pilihan (rekaman bebas & dari galeri)"]] : []),
     ["rv:all", "Gabungan video ruangan – semua tahap (0% → 100%)"], ...rvSts.map(st => ["rv:" + st, `Gabungan video ruangan – ${stageName(st)}`])];
-  const phOpts = [["keg", "Foto kegiatan (pilih judul, bisa diselingi video)"], ["cmp", "Foto: perbandingan semua tahap per ruang (0% → 100%)"], ...STAGES.map(st => [String(st), `Foto ${stageName(st)}`])];
+  const phOpts = [["ba", "Sebelum – proses – sesudah per ruangan (before–after)"], ["keg", "Foto kegiatan (pilih judul, bisa diselingi video)"], ["cmp", "Foto: perbandingan semua tahap per ruang (0% → 100%)"], ...STAGES.map(st => [String(st), `Foto ${stageName(st)}`])];
   sel.innerHTML = `<optgroup label="Satu video utuh dari rekaman">${rvOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`
     + `<optgroup label="Dari foto">${phOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`;
   if (!prev && rvSts.length) sel.value = "rv:all";
@@ -1701,6 +1701,28 @@ $("mkVidAll").addEventListener("click", () => { // semua, urut menurut waktu rek
 $("mkVidNone").addEventListener("click", () => { freeVids().forEach(([k, v]) => { v.mix = false; v.ord = undefined; persistVid(k); }); mkVidChanged();
   toast("Kosong. Sekarang ketuk video satu per satu sesuai urutan: yang pertama diketuk jadi bagian 1."); });
 
+/* Deteksi otomatis sebelum / proses / sesudah satu ruangan dari semua fotonya (tahap persen & tanggal):
+   SEBELUM = foto 0% (atau kelompok paling awal), SESUDAH = foto 100% (atau kelompok paling akhir),
+   PROSES = kelompok di antaranya (1 foto per kelompok, utamakan tampak depan, maks. 6). */
+const BA_FIRST = ["depan", "serongkanan", "samping", "serongkiri", "belakang", "ruang", "dalam"];
+const baSide = ak => (/serong|samping/.test(ak) ? "samping" : ak === "ruang" || ak === "dalam" ? "dalam" : ak); // sudut 0% ↔ sudut progres
+function baRoom(pid) {
+  const ks = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).pid === pid && photos.get(k) && !photos.get(k).bad);
+  if (ks.length < 2) return null;
+  const groups = new Map(); ks.forEach(k => { const st = parseKey(k).st; if (!groups.has(st)) groups.set(st, []); groups.get(st).push(k); });
+  const tOf = g => Math.min(...g.map(k => photos.get(k).t || 0));
+  const order = [...groups].sort((a, b) => (a[0] === 0 ? -1 : b[0] === 0 ? 1 : a[0] === 100 ? 1 : b[0] === 100 ? -1 : tOf(a[1]) - tOf(b[1])));
+  if (order.length < 2) return null;
+  const rank = k => { const i = BA_FIRST.indexOf(parseKey(k).ak); return i < 0 ? 99 : i; };
+  const pick = (g, n) => g.slice().sort((a, b) => rank(a) - rank(b)).slice(0, n);
+  const bg = order[0][1], ag = order[order.length - 1][1], mid = order.slice(1, -1).slice(-6);
+  const before = pick(bg, 2), after = pick(ag, 2), proc = mid.map(([, g]) => pick(g, 1)[0]);
+  // pasangan perbandingan: sudut yang sama (depan↔depan, serong↔samping, dst.), selain itu foto pertama masing-masing
+  let pair = null;
+  for (const b of bg.slice().sort((x, y) => rank(x) - rank(y))) { const a = ag.find(k => baSide(parseKey(k).ak) === baSide(parseKey(b).ak)); if (a) { pair = [b, a]; break; } }
+  if (!pair) pair = [before[0], after[0]];
+  return { before, proc, after, pair };
+}
 // Video laporan otomatis dari foto
 function reportScenes(scope, sec) {
   const sc = [];
@@ -1753,6 +1775,17 @@ function reportScenes(scope, sec) {
         sc.push({ type: "clip", blob: (polos && v.plain) || v.blob, sec: s2, start: clipSec === "full" ? 0 : Math.min(1, Math.max(0, d - s2)), label: v.title || "Video" });
       }
     }
+  } else if (scope === "ba") { // sebelum – proses – sesudah per ruangan, terdeteksi otomatis dari tahap & tanggal foto
+    const polos = $("mkVer").value === "polos", B = ph => (polos && ph.orig && !ph.raw ? ph.orig : ph.blob);
+    head("SEBELUM & SESUDAH · REVITALISASI SD 2026", school, ["Perubahan tiap ruangan: sebelum → proses → sesudah"]);
+    for (const p of paket) {
+      const r = baRoom(p.id); if (!r) continue;
+      head(p.grup.toUpperCase(), p.nama, [`Sebelum → ${r.proc.length ? "proses → " : ""}sesudah`], 2);
+      r.before.forEach(k => { const q = parseKey(k); sc.push({ type: "photo", blob: B(photos.get(k)), badge: "SEBELUM", badgeColor: "#f0a050", label: `${p.nama} · ${angleOf(q.ak, q.st).l}`, sec }); });
+      r.proc.forEach(k => { const q = parseKey(k); sc.push({ type: "photo", blob: B(photos.get(k)), badge: `PROSES · ${stShort(q.st)}`.replace(/ · \d+ \w+$/, ""), badgeColor: "#f2b705", label: `${p.nama} · ${angleOf(q.ak, q.st).l}`, sec }); });
+      r.after.forEach(k => { const q = parseKey(k); sc.push({ type: "photo", blob: B(photos.get(k)), badge: "SESUDAH", badgeColor: "#4cc27e", label: `${p.nama} · ${angleOf(q.ak, q.st).l}`, sec }); });
+      if (r.pair) sc.push({ type: "compare", blob: B(photos.get(r.pair[0])), blob2: B(photos.get(r.pair[1])), label: `${p.nama} · sebelum ↔ sesudah`, sec: 4.5 });
+    }
   } else {
     const stages = scope === "cmp" ? STAGES : [+scope];
     head("DOKUMENTASI REVITALISASI SD 2026", school, [idLine().replace(school + "  ·  ", ""),
@@ -1778,7 +1811,7 @@ function updateEstimate() {
   const sc = reportScenes($("mkScope").value || "cmp", +$("mkSec").value);
   const scp = $("mkScope").value || "", keg = scp === "keg", kv = keg && $("mkKegVid").checked;
   const clip = /^(rv|vb)/.test(scp);
-  $("mkSecWrap").hidden = clip; $("mkClipWrap").hidden = !clip && !kv; $("mkVerWrap").hidden = !clip && !keg;
+  $("mkSecWrap").hidden = clip; $("mkClipWrap").hidden = !clip && !kv; $("mkVerWrap").hidden = !clip && !keg && scp !== "ba";
   $("mkTitleWrap").hidden = scp !== "vb" && !keg; $("mkKegWrap").hidden = !keg; $("mkVidWrap").hidden = scp !== "vb" && !kv;
   renderLogo();
   const n = sc.filter(s => s.type === "clip" || s.type === "photo").length, dur = sc.reduce((a, s) => a + s.sec, 0);
@@ -2155,6 +2188,7 @@ $("mkBtn").addEventListener("click", async () => {
   const scope = $("mkScope").value, sc = reportScenes(scope, +$("mkSec").value);
   const label = scope === "rv:all" ? "Video utuh – perjalanan 0% → 100% (medsos)" : scope.startsWith("rv:") ? `Video utuh – ruangan ${stageName(+scope.split(":")[1]).toLowerCase()} (medsos)`
     : scope === "vb" ? `Video gabungan – ${$("mkTitle").value.trim() || "video pilihan"}`
+    : scope === "ba" ? "Video sebelum & sesudah (before–after)"
     : scope === "cmp" ? "Video laporan – perbandingan 0% → 100%" : scope === "keg" ? `Video gabungan – kegiatan${$("mkTitle").value.trim() ? " – " + $("mkTitle").value.trim() : ""}` : `Video laporan – ${stageName(+scope).toLowerCase()}`;
   const portrait = $("mkFmt").value === "port";
   KKAVid.makeReport(sc, { portrait, music: musicOpt(), onSaved: v => saveVideo({ ...v, title: label + (portrait ? " (tegak 9:16)" : ""), report: true }), onError: m => toast(m) });
