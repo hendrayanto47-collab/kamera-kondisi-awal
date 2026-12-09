@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.37.0 · 8 Des 2026";
+const APP_VERSION = "2.37.1 · 9 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -3093,6 +3093,7 @@ async function cloudSync(manual) {
     let tomb = []; try { tomb = JSON.parse(lsGet("kka-gtomb") || "[]"); } catch (e) {}
     while (tomb.length) { await GD.trash(tomb[0]); tomb.shift(); lsSet("kka-gtomb", JSON.stringify(tomb)); }
     const remote = await GD.list({ kka: "file", npsn });
+    try { await GD.syncFolders(npsn); } catch (e) { if (e instanceof GD.AuthError) throw e; } // lupakan folder yang sudah dirapikan
 
     // ---- 1) Tarik daftar ruang/tahap/profil dari HP lain
     const stF = remote.find(f => f.appProperties.kind === "state");
@@ -3294,8 +3295,15 @@ async function cloudSync(manual) {
       const r = stF ? await GD.put(blob, meta, stF.id) : await GD.put(blob, { ...meta, parents: [await F("")] });
       lsSet("kka-gstateh", h); lsSet("kka-gstatet", r.modifiedTime);
     }
+    // ---- 8) Rapikan Drive: folder kosong dibuang (saat ada perubahan, sinkron manual, atau tiap 6 jam)
+    let tidy = 0;
+    if (manual || up || gone || Date.now() - (+lsGet("kka-gtidy") || 0) > 6 * 3600e3) {
+      try { tidy = await GD.cleanEmpty(npsn); lsSet("kka-gtidy", String(Date.now())); }
+      catch (e) { if (e instanceof GD.AuthError) throw e; console.warn("rapikan folder:", e); }
+    }
     cloudLast = Date.now();
     cloudMsg = up || down || gone || kept ? [up && `${up} terkirim`, down && `${down} baru dari HP lain`, gone && `${gone} dihapus`, kept && `${kept} yang dibuang di Drive dikirim ulang (masih ada di HP)`].filter(Boolean).join(" · ") : "Sudah sama dengan Drive";
+    if (tidy) cloudMsg += ` · ${tidy} folder kosong dirapikan`;
     if (skipped.length) { cloudMsg += ` · ${skipped.length} file gagal (dicoba lagi nanti): ${skipped[0].slice(0, 80)}`; cloudSoon(120000); }
     if (down) toast(`${down} foto/video baru dari HP lain.`);
     else if (manual) toast(cloudMsg + ".");

@@ -111,6 +111,38 @@
     return id;
   }
   const forgetFolders = () => { fold = {}; saveFold(); };
+  /* Folder aktif milik sekolah ini; sekalian buang dari cache folder yang sudah tidak ada (mis. dirapikan HP lain). */
+  async function syncFolders(npsn) {
+    const fs = await list({ kka: "folder", npsn }, "id,appProperties,createdTime");
+    const ok = new Set(fs.map(f => f.id)); let ch = false;
+    for (const k of Object.keys(fold)) if (k.startsWith(npsn + ":") && !ok.has(fold[k])) { delete fold[k]; ch = true; }
+    if (ch) saveFold();
+    return fs;
+  }
+  /* Rapikan: folder buatan aplikasi yang kosong dibuang ke Sampah Drive (yang terdalam dulu). Folder utama tidak disentuh. */
+  async function cleanEmpty(npsn) {
+    const fs = (await syncFolders(npsn)).filter(f => f.appProperties && f.appProperties.path && f.appProperties.path !== "/"
+      && Date.now() - new Date(f.createdTime || 0).getTime() > 30 * 60000); // folder yang baru dibuat dibiarkan dulu
+    const depth = f => f.appProperties.path.split("/").length;
+    const levels = [...new Set(fs.map(depth))].sort((a, b) => b - a);
+    let n = 0;
+    for (const d of levels) {
+      const q = fs.filter(f => depth(f) === d);
+      await Promise.all([0, 1, 2, 3].map(async () => {
+        for (let f; (f = q.shift());) {
+          try {
+            const j = await req(`${API}/files?q=${encodeURIComponent(`'${f.id}' in parents and trashed=false`)}&pageSize=1&fields=files(id)`);
+            if (j.files.length) continue;
+            await req(`${API}/files/${f.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: '{"trashed":true}' });
+            for (const k of Object.keys(fold)) if (fold[k] === f.id) delete fold[k];
+            n++;
+          } catch (e) { if (e instanceof AuthError) throw e; }
+        }
+      }));
+    }
+    saveFold();
+    return n;
+  }
 
   /* Unggah (buat baru atau ganti isi) dengan unggahan resumable: aman untuk video besar. */
   async function put(blob, meta, id) {
@@ -144,7 +176,7 @@
   }
 
   window.GD = {
-    enabled, login, logout, me, list, folder, forgetFolders, put, move, patch, stat, download, trash, makePublic, AuthError,
+    enabled, login, logout, me, list, folder, forgetFolders, syncFolders, cleanEmpty, put, move, patch, stat, download, trash, makePublic, AuthError,
     get valid() { return valid(); },
     get expiresIn() { return tok && tok.exp ? tok.exp - Date.now() : 0; },
     get email() { return tok && tok.email; },
