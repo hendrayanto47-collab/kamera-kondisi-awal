@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.37.1 · 9 Des 2026";
+const APP_VERSION = "2.38.0 · 12 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -17,19 +17,23 @@ const ANGLES = [
 const EXTRA = { k: "ruang", l: "Dalam Ruangan", d: "Tambahan · lantai, dinding, plafon", extra: true };
 // Foto dari versi lama ("Tampak Samping") tetap disimpan & ikut diunduh, tapi perlu diambil ulang sebagai serong 45°
 const LEGACY = { k: "samping", l: "Tampak Samping (versi lama)", d: "Ambil ulang sebagai serong 45°", extra: true, legacy: true };
-const ALL_ANGLES = [...ANGLES, EXTRA, LEGACY];
-/* Tahap progres (di atas 0%): 4 foto wajib Depan · Samping · Belakang · Dalam ruangan.
-   (Ruang tanpa bangunan, mis. Penataan lingkungan: tanpa foto dalam.) 0% tetap mengikuti form resmi di atas. */
+/* Tahap progres / laporan bulanan (di atas 0%, juga per tanggal): 4 foto wajib
+   Tampak Depan · Samping Kiri · Samping Kanan · Belakang. Dalam ruangan = tambahan (tidak wajib).
+   0% tetap mengikuti form resmi di atas. */
 const PROG_ANGLES = [
-  { k: "depan",    l: "Tampak Depan",    d: "Lurus menghadap fasad" },
-  { k: "samping",  l: "Tampak Samping",  d: "Dinding samping dari ujung ke ujung" },
-  { k: "belakang", l: "Tampak Belakang", d: "Sisi belakang bangunan" },
-  { k: "ruang",    l: "Dalam Ruangan",   d: "Lantai, dinding, plafon" },
+  { k: "depan",        l: "Tampak Depan",         d: "Lurus menghadap fasad" },
+  { k: "sampingkiri",  l: "Tampak Samping Kiri",  d: "Dinding samping kiri dari ujung ke ujung" },
+  { k: "sampingkanan", l: "Tampak Samping Kanan", d: "Dinding samping kanan dari ujung ke ujung" },
+  { k: "belakang",     l: "Tampak Belakang",      d: "Sisi belakang bangunan" },
 ];
+const PROG_ROOM = { k: "ruang", l: "Dalam Ruangan", d: "Tambahan · lantai, dinding, plafon", extra: true };
+// foto "Tampak Samping" dari versi sebelumnya (belum dibedakan kiri/kanan) tetap tampil
+const PROG_OLD = { k: "samping", l: "Tampak Samping (lama)", d: "Ambil ulang sebagai samping kiri / kanan", extra: true, legacy: true };
+const PROG_ALL = [...PROG_ANGLES, PROG_ROOM, PROG_OLD];
+const ALL_ANGLES = [...ANGLES, PROG_ANGLES[1], PROG_ANGLES[2], EXTRA, LEGACY];
 // Foto wajib sebuah ruang pada tahap tertentu
 function reqAngles(p, st) {
-  if (!st) return ANGLES;
-  return hasRoom(p) ? PROG_ANGLES : PROG_ANGLES.filter(a => a.k !== "ruang");
+  return st ? PROG_ANGLES : ANGLES;
 }
 const reqCount = (p, st) => reqAngles(p, st).filter(a => photos.has(KEY(p.id, a.k, st))).length;
 
@@ -81,13 +85,16 @@ const curStage = () => view;
 const KEG_PRESET = ["Rapat persiapan / sosialisasi", "Pembongkaran", "Material datang", "Pekerjaan pondasi",
   "Pekerjaan struktur / kolom", "Pekerjaan dinding", "Pekerjaan atap", "Pekerjaan lantai", "Pekerjaan plafon",
   "Pemasangan pintu & jendela", "Instalasi listrik", "Pengecatan", "Pembersihan", "Serah terima"];
-const angleOf = (k, st) => (st ? PROG_ANGLES.find(a => a.k === k) : null) || ALL_ANGLES.find(a => a.k === k);
+const angleOf = (k, st) => (st ? PROG_ALL.find(a => a.k === k) : null) || ALL_ANGLES.find(a => a.k === k);
 const hasRoom = p => p.grup !== "Lingkungan";
+const REF0 = { sampingkiri: "serongkiri", sampingkanan: "serongkanan" }; // acuan foto 0% untuk sudut progres
+const ref0Key = (pid, ak) => photos.has(KEY(pid, ak, 0)) ? KEY(pid, ak, 0) : REF0[ak] ? KEY(pid, REF0[ak], 0) : null;
 function slotsFor(p, st) {
-  if (st) { // progres: 4 wajib + foto lama (serong) yang terlanjur diambil tetap tampil
+  if (st) { // progres: 4 wajib + dalam ruangan (tambahan) + foto lama yang terlanjur diambil tetap tampil
     const s = reqAngles(p, st).slice();
+    if (hasRoom(p) || photos.has(KEY(p.id, "ruang", st))) s.push(PROG_ROOM);
+    if (photos.has(KEY(p.id, "samping", st))) s.push(PROG_OLD);
     for (const k of ["serongkanan", "serongkiri"]) if (photos.has(KEY(p.id, k, st))) s.push({ ...angleOf(k), l: angleOf(k).l + " (lama)", extra: true, legacy: true });
-    if (!hasRoom(p) && photos.has(KEY(p.id, "ruang", st))) s.push(EXTRA);
     return s;
   }
   const s = ANGLES.slice();
@@ -101,6 +108,8 @@ const SVG = {
   serongkanan: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18 22 6h30l-6 12"/><path d="M4 18h28v22H4zM32 18l14-12v22L32 40"/><rect x="10" y="24" width="7" height="6"/><rect x="36" y="20" width="5" height="7"/></svg>',
   serongkiri: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M56 18 38 6H8l6 12"/><path d="M56 18H28v22h28zM28 18 14 6v22l14 12"/><rect x="43" y="24" width="7" height="6"/><rect x="19" y="20" width="5" height="7"/></svg>',
   samping: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16h44l-6-10H14z"/><rect x="12" y="16" width="36" height="24"/><rect x="18" y="22" width="8" height="7"/><rect x="34" y="22" width="8" height="7"/></svg>',
+  sampingkiri: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 16h40l-6-10H20z"/><rect x="18" y="16" width="32" height="24"/><rect x="23" y="22" width="7" height="7"/><rect x="37" y="22" width="7" height="7"/><path d="M11 28H2m4-4-4 4 4 4"/></svg>',
+  sampingkanan: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16h40l-6-10H12z"/><rect x="10" y="16" width="32" height="24"/><rect x="16" y="22" width="7" height="7"/><rect x="30" y="22" width="7" height="7"/><path d="M49 28h9m-4-4 4 4-4 4"/></svg>',
   ruang: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4l12 10h20L52 4M8 40l12-10h20l12 10"/><rect x="20" y="14" width="20" height="16"/></svg>',
 };
 const GROUPS = ["Ruang kelas", "Ruang administrasi", "Lingkungan", "Lainnya"];
@@ -588,7 +597,7 @@ function addStageFromTab() {
   if (!Number.isFinite(n) || n <= 0 || n > 100) { toast("Isi angka persen lebih dari 0 sampai 100, boleh pakai koma (mis. 3,25)."); $("tabAddIn").focus(); return; }
   if (!STAGES.includes(n)) { STAGES = [...STAGES, n].sort((a, b) => a - b); saveStages(); saveState(); }
   view = n; try { localStorage.setItem("kka-view", String(view)); } catch (e) {}
-  renderStageEd(); render(); toast(`Tahap ${pn(n)}% dibuka. Foto wajib: depan, samping, belakang, dalam.`);
+  renderStageEd(); render(); toast(`Tahap ${pn(n)}% dibuka. Foto wajib: depan, samping kiri, samping kanan, belakang.`);
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "tabAddIn") addStageFromTab(); });
 $("stgAdd").addEventListener("click", () => {
@@ -727,7 +736,7 @@ function renderPaket(st) {
       <button class="iconbtn adv" data-del="${esc(p.id)}" type="button" aria-label="Hapus ruang ${esc(p.nama)} dari daftar">Hapus ruang</button><button class="iconbtn morebtn" type="button" aria-label="Pilihan lain">⋯</button></span></div>
       <div class="slots">${slots.map(a => {
         const k = KEY(p.id, a.k, st), ph = photos.get(k);
-        const ref = !ph && st ? photos.get(KEY(p.id, a.k, 0)) : null; // foto 0% sebagai acuan
+        const ref = !ph && st ? photos.get(ref0Key(p.id, a.k)) : null; // foto 0% sebagai acuan
         return `<div class="slot${a.extra ? " extra" : ""}${a.legacy ? " legacy" : ""}">
           <button class="shot${ph ? " has" : ""}${ref ? " ref" : ""}" type="button" data-shoot="${esc(k)}" aria-label="${ph ? "Lihat" : "Ambil"} foto ${a.l} ${esc(p.nama)}">
             ${ph ? `<img src="${ph.url}" alt="">` : ref ? `<img src="${ref.url}" alt=""><span class="reflbl">acuan 0%</span>` : SVG[a.k]}
@@ -754,7 +763,7 @@ function renderPaket(st) {
     ? "Isi dulu nama sekolah dan NPSN, lalu ketuk kotak foto untuk membuka kamera."
     : isDS(st) && sameDayPct(st).length ? (() => { const g = {}; sameDayPct(st).forEach(k => { const x = parseKey(k).st; g[x] = (g[x] || 0) + 1; });
         return `Tanggal ${dsLong(st)} juga ada foto yang langsung tersimpan di: ${Object.entries(g).map(([x, n]) => `${stageName(+x)} (${n} foto)`).join(", ")}. Lihat di tab persen itu.`; })()
-    : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, samping, belakang, dalam). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
+    : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, samping kiri, samping kanan, belakang). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
     : !anyPhoto ? (st ? `Tahap ${pn(st)}%: foto wajib Tampak Depan, Samping, Belakang, dan Dalam Ruangan. Foto 0% tampil samar di kamera sebagai acuan bila ada.` : "Ketuk kotak foto untuk membuka kamera. Foto langsung diberi cap identitas.")
     : kurang ? `${stageName(st)}: ${kurang} menu paket belum lengkap foto wajibnya.`
     : `${stageName(st)} lengkap. Ketuk Unggah ke Drive.`;
@@ -765,7 +774,7 @@ const kegFolder = ph => clean((ph.cap || "").trim() || "Tanpa judul");
 // Foto dari menu Unggah: foto kegiatan yang juga punya ruangan & sudut → subfolder per ruangan
 const roomName = id => (paket.find(p => p.id === id) || {}).nama || "";
 const kegSub = ph => (ph.room && roomName(ph.room) ? "/" + clean(roomName(ph.room)) : "");
-const kegAngle = ph => (ph.ak ? (PROG_ANGLES.find(a => a.k === ph.ak) || angleOf(ph.ak, 25) || {}).l || "" : "");
+const kegAngle = ph => (ph.ak ? (angleOf(ph.ak, 25) || {}).l || "" : "");
 function kegGroups(keys) {
   const g = new Map();
   for (const k of keys) { const ph = photos.get(k), f = kegFolder(ph); if (!g.has(f)) g.set(f, []); g.get(f).push(k); }
@@ -1015,7 +1024,7 @@ function openCamera(k, cap) {
   }
   const { pid, ak, st } = q;
   const p = paket.find(x => x.id === pid), a = angleOf(ak, st);
-  const ref = st ? photos.get(KEY(pid, ak, 0)) : null;
+  const ref = st ? photos.get(ref0Key(pid, ak)) : null;
   const SUB = {
     serongkanan: "Garis kuning putus-putus = posisi pojok depan kanan bangunan.",
     serongkiri: "Garis kuning putus-putus = posisi pojok depan kiri bangunan.",
@@ -1023,6 +1032,8 @@ function openCamera(k, cap) {
     belakang: "Seluruh dinding belakang dan atap masuk bingkai.",
     ruang: "Dari pojok ruangan, arahkan diagonal: lantai, dinding, plafon.",
     samping: "Seluruh dinding samping dari ujung ke ujung, beserta atap, masuk bingkai.",
+    sampingkiri: "Berdiri di sisi KIRI bangunan (dilihat dari depan). Seluruh dinding kiri dan atap masuk bingkai.",
+    sampingkanan: "Berdiri di sisi KANAN bangunan (dilihat dari depan). Seluruh dinding kanan dan atap masuk bingkai.",
   };
   KKACam.open({
     title: `${a.l.toUpperCase()} — ${p.nama.toUpperCase()} · ${stShort(st)}`,
@@ -1704,7 +1715,7 @@ $("mkVidNone").addEventListener("click", () => { freeVids().forEach(([k, v]) => 
 /* Deteksi otomatis sebelum / proses / sesudah satu ruangan dari semua fotonya (tahap persen & tanggal):
    SEBELUM = foto 0% (atau kelompok paling awal), SESUDAH = foto 100% (atau kelompok paling akhir),
    PROSES = kelompok di antaranya (1 foto per kelompok, utamakan tampak depan, maks. 6). */
-const BA_FIRST = ["depan", "serongkanan", "samping", "serongkiri", "belakang", "ruang", "dalam"];
+const BA_FIRST = ["depan", "serongkanan", "sampingkanan", "samping", "sampingkiri", "serongkiri", "belakang", "ruang", "dalam"];
 const baSide = ak => (/serong|samping/.test(ak) ? "samping" : ak === "ruang" || ak === "dalam" ? "dalam" : ak); // sudut 0% ↔ sudut progres
 function baRoom(pid) {
   const ks = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).pid === pid && photos.get(k) && !photos.get(k).bad);
@@ -1886,7 +1897,7 @@ async function addLogoIntro(k, opt = { logo: true }) {
 
 /* ---------- Unggah foto galeri per ruangan (menu "Unggah") ----------
    Tanpa tahap persen: foto dikelompokkan menurut KETERANGAN (seperti judul kegiatan), lalu per ruangan
-   dengan 4 sudut: depan, samping, belakang, dalam. Tersimpan sebagai foto kegiatan (ikut daftar Kegiatan,
+   dengan 4 sudut: depan, samping kiri, samping kanan, belakang (+ dalam ruangan, tambahan). Tersimpan sebagai foto kegiatan (ikut daftar Kegiatan,
    Drive "Kegiatan/<keterangan>/<ruangan>", versi tanpa stamp, video).
    Tanggal & jam stamp: asli dari data foto bila ada, atau diisi sendiri — yang diisi sendiri ditandai
    "waktu input manual" di stamp karena tidak bisa dibuktikan dari foto itu. */
@@ -1900,7 +1911,7 @@ function upDefaults() {
 }
 const upKetV = () => $("upKet").value.trim().replace(/\s+/g, " ");
 const upExisting = (ket, pid, ak) => kegKeys().find(k => { const ph = photos.get(k); return ph.room === pid && ph.ak === ak && kegFolder(ph) === clean(ket || "Tanpa judul"); });
-function upTarget() { const p = paket.find(x => x.id === $("upRoom").value); return { p, angles: PROG_ANGLES }; }
+function upTarget() { const p = paket.find(x => x.id === $("upRoom").value); return { p, angles: [...PROG_ANGLES, PROG_ROOM] }; }
 const upManualT = () => { const [y, m, d] = ($("upDate").value || "").split("-").map(Number), [hh, mm] = ($("upTime").value || "").split(":").map(Number);
   return y && m && d ? new Date(y, m - 1, d, hh || 0, mm || 0).getTime() : null; };
 function upTimeFor(sel) { // { t, manual }
@@ -1966,7 +1977,7 @@ $("upSave").addEventListener("click", async () => {
   if (!raw && entries.some(([, s2]) => !s2.stamped && !upTimeFor(s2).t)) return toast("Isi tanggal & jam dulu.");
   $("upSave").disabled = true; let ok = 0;
   for (const [i, [ak, sel]] of entries.entries()) {
-    const al = (PROG_ANGLES.find(a => a.k === ak) || {}).l || ak;
+    const al = (angleOf(ak, 25) || {}).l || ak;
     toast(`Menyimpan ${al} (${ok + 1}/${entries.length})…`);
     try {
       const oldK = upExisting(ket, p.id, ak), key = oldK || "#keg|" + Date.now().toString(36) + "u" + i;

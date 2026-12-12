@@ -30,6 +30,20 @@
        <text class="g-lbl" x="88" y="79" text-anchor="middle">BANGUNAN</text>
        <text class="g-lbl g-small" x="88" y="124" text-anchor="middle">pintu</text>
        <circle class="g-cam" cx="218" cy="75" r="7"/><text class="g-lbl g-you" x="218" y="98" text-anchor="middle">ANDA</text>`),
+    sampingkanan: svgWrap(
+      `<polygon class="g-cone" points="214,75 158,24 158,126"/>
+       <rect class="g-bld" x="20" y="40" width="136" height="70" rx="2"/>
+       <line class="g-door" x1="72" y1="110" x2="104" y2="110"/>
+       <text class="g-lbl" x="88" y="79" text-anchor="middle">BANGUNAN</text>
+       <text class="g-lbl g-small" x="88" y="124" text-anchor="middle">pintu (depan)</text>
+       <circle class="g-cam" cx="218" cy="75" r="7"/><text class="g-lbl g-you" x="218" y="98" text-anchor="middle">ANDA</text>`),
+    sampingkiri: svgWrap(
+      `<polygon class="g-cone" points="26,75 82,24 82,126"/>
+       <rect class="g-bld" x="84" y="40" width="136" height="70" rx="2"/>
+       <line class="g-door" x1="136" y1="110" x2="168" y2="110"/>
+       <text class="g-lbl" x="152" y="79" text-anchor="middle">BANGUNAN</text>
+       <text class="g-lbl g-small" x="152" y="124" text-anchor="middle">pintu (depan)</text>
+       <circle class="g-cam" cx="22" cy="75" r="7"/><text class="g-lbl g-you" x="22" y="98" text-anchor="middle">ANDA</text>`),
     serongkanan: svgWrap(
       `<polygon class="g-cone" points="214,136 70,70 176,4"/>
        <rect class="g-bld" x="34" y="20" width="140" height="54" rx="2"/>
@@ -94,10 +108,24 @@
     },
     samping: {
       tips: [
-        "Slot ini dari versi lama. Ambil ulang foto ini di slot Serong Kanan 45° atau Serong Kiri 45°.",
+        "Slot ini dari versi lama. Ambil ulang di slot yang baru (Serong 45° untuk 0%, Samping Kiri / Kanan untuk laporan bulanan).",
         "Berdiri di ujung bangunan (kiri atau kanan).",
         "Dinding samping terlihat dari ujung ke ujung, beserta atap dan pondasi.",
         "Ambil sisi yang kerusakannya paling terlihat.",
+      ],
+    },
+    sampingkiri: {
+      tips: [
+        "Dilihat dari depan bangunan, pindah ke sisi KIRI.",
+        "Berdiri lurus menghadap dinding kiri, mundur sampai dinding dari ujung ke ujung, atap, dan pondasi masuk bingkai.",
+        "Tampilkan pekerjaan yang ada di sisi ini.",
+      ],
+    },
+    sampingkanan: {
+      tips: [
+        "Dilihat dari depan bangunan, pindah ke sisi KANAN.",
+        "Berdiri lurus menghadap dinding kanan, mundur sampai dinding dari ujung ke ujung, atap, dan pondasi masuk bingkai.",
+        "Tampilkan pekerjaan yang ada di sisi ini.",
       ],
     },
     ruang: {
