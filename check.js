@@ -108,7 +108,7 @@
     },
     samping: {
       tips: [
-        "Slot ini dari versi lama. Ambil ulang di slot yang baru (Serong 45° untuk 0%, Samping Kiri / Kanan untuk laporan bulanan).",
+        "Slot ini dari versi lama. Ambil ulang foto ini di slot Serong Kanan 45° atau Serong Kiri 45°.",
         "Berdiri di ujung bangunan (kiri atau kanan).",
         "Dinding samping terlihat dari ujung ke ujung, beserta atap dan pondasi.",
         "Ambil sisi yang kerusakannya paling terlihat.",

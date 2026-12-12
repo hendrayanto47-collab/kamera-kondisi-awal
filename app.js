@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.38.0 · 12 Des 2026";
+const APP_VERSION = "2.38.1 · 12 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -17,20 +17,18 @@ const ANGLES = [
 const EXTRA = { k: "ruang", l: "Dalam Ruangan", d: "Tambahan · lantai, dinding, plafon", extra: true };
 // Foto dari versi lama ("Tampak Samping") tetap disimpan & ikut diunduh, tapi perlu diambil ulang sebagai serong 45°
 const LEGACY = { k: "samping", l: "Tampak Samping (versi lama)", d: "Ambil ulang sebagai serong 45°", extra: true, legacy: true };
-/* Tahap progres / laporan bulanan (di atas 0%, juga per tanggal): 4 foto wajib
-   Tampak Depan · Samping Kiri · Samping Kanan · Belakang. Dalam ruangan = tambahan (tidak wajib).
-   0% tetap mengikuti form resmi di atas. */
-const PROG_ANGLES = [
-  { k: "depan",        l: "Tampak Depan",         d: "Lurus menghadap fasad" },
-  { k: "sampingkiri",  l: "Tampak Samping Kiri",  d: "Dinding samping kiri dari ujung ke ujung" },
-  { k: "sampingkanan", l: "Tampak Samping Kanan", d: "Dinding samping kanan dari ujung ke ujung" },
-  { k: "belakang",     l: "Tampak Belakang",      d: "Sisi belakang bangunan" },
-];
+/* Tahap progres / laporan bulanan (di atas 0%, juga per tanggal): 4 foto wajib sama seperti 0%
+   Tampak Depan · Serong Kanan 45° · Serong Kiri 45° · Belakang. Dalam ruangan = tambahan (tidak wajib). */
+const PROG_ANGLES = ANGLES;
 const PROG_ROOM = { k: "ruang", l: "Dalam Ruangan", d: "Tambahan · lantai, dinding, plafon", extra: true };
-// foto "Tampak Samping" dari versi sebelumnya (belum dibedakan kiri/kanan) tetap tampil
-const PROG_OLD = { k: "samping", l: "Tampak Samping (lama)", d: "Ambil ulang sebagai samping kiri / kanan", extra: true, legacy: true };
-const PROG_ALL = [...PROG_ANGLES, PROG_ROOM, PROG_OLD];
-const ALL_ANGLES = [...ANGLES, PROG_ANGLES[1], PROG_ANGLES[2], EXTRA, LEGACY];
+// foto sudut samping dari versi sebelumnya tetap tampil (perlu diambil ulang sebagai serong 45°)
+const PROG_OLD = [
+  { k: "samping",      l: "Tampak Samping (lama)" },
+  { k: "sampingkiri",  l: "Tampak Samping Kiri (lama)" },
+  { k: "sampingkanan", l: "Tampak Samping Kanan (lama)" },
+].map(a => ({ ...a, d: "Ambil ulang sebagai serong 45°", extra: true, legacy: true }));
+const PROG_ALL = [...PROG_ANGLES, PROG_ROOM, ...PROG_OLD];
+const ALL_ANGLES = [...ANGLES, PROG_OLD[1], PROG_OLD[2], EXTRA, LEGACY];
 // Foto wajib sebuah ruang pada tahap tertentu
 function reqAngles(p, st) {
   return st ? PROG_ANGLES : ANGLES;
@@ -87,14 +85,12 @@ const KEG_PRESET = ["Rapat persiapan / sosialisasi", "Pembongkaran", "Material d
   "Pemasangan pintu & jendela", "Instalasi listrik", "Pengecatan", "Pembersihan", "Serah terima"];
 const angleOf = (k, st) => (st ? PROG_ALL.find(a => a.k === k) : null) || ALL_ANGLES.find(a => a.k === k);
 const hasRoom = p => p.grup !== "Lingkungan";
-const REF0 = { sampingkiri: "serongkiri", sampingkanan: "serongkanan" }; // acuan foto 0% untuk sudut progres
-const ref0Key = (pid, ak) => photos.has(KEY(pid, ak, 0)) ? KEY(pid, ak, 0) : REF0[ak] ? KEY(pid, REF0[ak], 0) : null;
+const ref0Key = (pid, ak) => KEY(pid, ak, 0); // acuan foto 0% untuk sudut progres
 function slotsFor(p, st) {
   if (st) { // progres: 4 wajib + dalam ruangan (tambahan) + foto lama yang terlanjur diambil tetap tampil
     const s = reqAngles(p, st).slice();
     if (hasRoom(p) || photos.has(KEY(p.id, "ruang", st))) s.push(PROG_ROOM);
-    if (photos.has(KEY(p.id, "samping", st))) s.push(PROG_OLD);
-    for (const k of ["serongkanan", "serongkiri"]) if (photos.has(KEY(p.id, k, st))) s.push({ ...angleOf(k), l: angleOf(k).l + " (lama)", extra: true, legacy: true });
+    for (const a of PROG_OLD) if (photos.has(KEY(p.id, a.k, st))) s.push(a);
     return s;
   }
   const s = ANGLES.slice();
@@ -597,7 +593,7 @@ function addStageFromTab() {
   if (!Number.isFinite(n) || n <= 0 || n > 100) { toast("Isi angka persen lebih dari 0 sampai 100, boleh pakai koma (mis. 3,25)."); $("tabAddIn").focus(); return; }
   if (!STAGES.includes(n)) { STAGES = [...STAGES, n].sort((a, b) => a - b); saveStages(); saveState(); }
   view = n; try { localStorage.setItem("kka-view", String(view)); } catch (e) {}
-  renderStageEd(); render(); toast(`Tahap ${pn(n)}% dibuka. Foto wajib: depan, samping kiri, samping kanan, belakang.`);
+  renderStageEd(); render(); toast(`Tahap ${pn(n)}% dibuka. Foto wajib: depan, serong kanan, serong kiri, belakang.`);
 }
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target && e.target.id === "tabAddIn") addStageFromTab(); });
 $("stgAdd").addEventListener("click", () => {
@@ -763,7 +759,7 @@ function renderPaket(st) {
     ? "Isi dulu nama sekolah dan NPSN, lalu ketuk kotak foto untuk membuka kamera."
     : isDS(st) && sameDayPct(st).length ? (() => { const g = {}; sameDayPct(st).forEach(k => { const x = parseKey(k).st; g[x] = (g[x] || 0) + 1; });
         return `Tanggal ${dsLong(st)} juga ada foto yang langsung tersimpan di: ${Object.entries(g).map(([x, n]) => `${stageName(+x)} (${n} foto)`).join(", ")}. Lihat di tab persen itu.`; })()
-    : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, samping kiri, samping kanan, belakang). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
+    : !anyPhoto && isDS(st) ? `Foto tanggal ${dsLong(st)}: ketuk kotak foto (depan, serong kanan, serong kiri, belakang). Nanti tanggal ini bisa dijadikan persen lewat "🏷️ Jadikan persen".`
     : !anyPhoto ? (st ? `Tahap ${pn(st)}%: foto wajib Tampak Depan, Samping, Belakang, dan Dalam Ruangan. Foto 0% tampil samar di kamera sebagai acuan bila ada.` : "Ketuk kotak foto untuk membuka kamera. Foto langsung diberi cap identitas.")
     : kurang ? `${stageName(st)}: ${kurang} menu paket belum lengkap foto wajibnya.`
     : `${stageName(st)} lengkap. Ketuk Unggah ke Drive.`;
@@ -1897,7 +1893,7 @@ async function addLogoIntro(k, opt = { logo: true }) {
 
 /* ---------- Unggah foto galeri per ruangan (menu "Unggah") ----------
    Tanpa tahap persen: foto dikelompokkan menurut KETERANGAN (seperti judul kegiatan), lalu per ruangan
-   dengan 4 sudut: depan, samping kiri, samping kanan, belakang (+ dalam ruangan, tambahan). Tersimpan sebagai foto kegiatan (ikut daftar Kegiatan,
+   dengan 4 sudut: depan, serong kanan 45°, serong kiri 45°, belakang (+ dalam ruangan, tambahan). Tersimpan sebagai foto kegiatan (ikut daftar Kegiatan,
    Drive "Kegiatan/<keterangan>/<ruangan>", versi tanpa stamp, video).
    Tanggal & jam stamp: asli dari data foto bila ada, atau diisi sendiri — yang diisi sendiri ditandai
    "waktu input manual" di stamp karena tidak bisa dibuktikan dari foto itu. */
