@@ -535,3 +535,5 @@ body{padding-top:0;-webkit-tap-highlight-color:transparent}
 
 .shotchip{background:none;font:inherit;font-size:12px;cursor:pointer}
 .shotchip:not(.on):active,.shotchip:focus-visible{border-color:var(--accent,#f2b705);color:var(--fg)}
+
+.btn.danger{color:#c0392b;border-color:#c0392b}

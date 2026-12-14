@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.40.0 · 14 Des 2026";
+const APP_VERSION = "2.40.1 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1380,7 +1380,7 @@ function natPanel(p, st, forceId) {
       <div><b>${esc(sh ? sh.t : "Video tambahan")}</b><span>${esc(sh ? sh.d : "Semua sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan.")}</span></div></div>
     <p class="hint" style="margin:0">Kamera HP akan terbuka. <b>Pegang HP mendatar (landscape)</b>, rekam <b>5–10 detik</b>, lalu tekan Gunakan/OK.</p>
     ${redo ? `<p class="hint" style="margin:0"><b>Sudut ini sudah ada videonya.</b> Video baru akan menggantikan yang lama.</p>` : ""}
-    <div class="acts"><button class="btn primary" type="button" data-natgo="${esc(p.id)}">📱 Buka Kamera HP</button>${forceId ? `<button class="btn" type="button" data-rv1="${esc(p.id)}|${esc(forceId)}">Rekam di aplikasi</button>` : ""}<button class="btn ghost" type="button" data-natx>Batal</button></div>`;
+    <div class="acts"><button class="btn primary" type="button" data-natgo="${esc(p.id)}">📱 Buka Kamera HP</button>${forceId ? `<button class="btn" type="button" data-rv1="${esc(p.id)}|${esc(forceId)}">Rekam di aplikasi</button>` : ""}${redo ? `<button class="btn ghost danger" type="button" data-rvdelshot="${esc(p.id)}|${esc(forceId)}">🗑 Hapus video ini</button>` : ""}<button class="btn ghost" type="button" data-natx>Batal</button></div>`;
   card.querySelector(".acts").after(box);
   natPending = { pid: p.id, st, shot: sh ? sh.id : undefined, replace: !!forceId };
 }
@@ -1491,6 +1491,13 @@ $("rvList").addEventListener("click", e => {
   const pastDay = () => isDS(rvSt()) && rvSt() !== dsOf(Date.now());
   const PAST = null; // tanggal lampau boleh: stamp diberi tanda "waktu input manual"
   if (r) { if (pastDay()) toast("Tanggal lampau: tanggal rekaman sebenarnya hari ini, jadi stamp ditandai \"waktu input manual\"."); const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
+  const dsh = e.target.closest("[data-rvdelshot]");
+  if (dsh) {
+    if (!dsh.dataset.armed) { dsh.dataset.armed = 1; dsh.textContent = "Yakin hapus? Ketuk lagi"; setTimeout(() => { if (dsh.isConnected) { delete dsh.dataset.armed; dsh.textContent = "🗑 Hapus video ini"; } }, 3500); return; }
+    const [pid, sid] = dsh.dataset.rvdelshot.split("|"), p = paket.find(x => x.id === pid), n = p ? roomClips(p.id, rvSt()).filter(([, v]) => v.shot === sid).length : 0;
+    if (p) { dropShot(p, rvSt(), sid, null); natPending = null; render(); toast(`${n} video dihapus (${(shotOf(p, { shot: sid }) || {}).t || "sudut"}). Ketuk sudutnya lagi untuk merekam yang baru.`); }
+    return;
+  }
   const pk = e.target.closest("[data-rvpick]"), one = e.target.closest("[data-rv1]");
   if (pk) { const [pid, sid] = pk.dataset.rvpick.split("|"), p = paket.find(x => x.id === pid); if (p) { if (pastDay()) toast("Tanggal lampau: stamp (bila dicentang) ditandai \"waktu input manual\"."); natPanel(p, rvSt(), sid); } return; }
   if (one) { const [pid, sid] = one.dataset.rv1.split("|"), p = paket.find(x => x.id === pid); natPending = null; $("rvList").querySelectorAll(".rvnat").forEach(x => x.remove()); if (p) recordRoom(p, rvSt(), sid); return; }
