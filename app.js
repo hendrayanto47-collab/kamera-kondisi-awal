@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.39.2 · 14 Des 2026";
+const APP_VERSION = "2.39.3 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1308,6 +1308,18 @@ function renderRoomVid() {
   }).join("");
   $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (per ruangan: 4 sudut gedung + 4 sudut ruangan; ruang satu gedung cukup 4 video ruangan; @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
 }
+// Susunan gedung SDN Sarang Burung: Gedung 1 = Ruang guru + Kelas 1–3, Gedung 2 = Kelas 4–6
+$("rvGed2").addEventListener("click", e => {
+  const b = e.currentTarget, by = n => paket.find(x => x.id === n);
+  const need = ["ruangguru", "kelas1", "kelas2", "kelas3", "kelas4", "kelas5", "kelas6"];
+  if (need.some(n => !by(n))) return toast("Ruangan bawaan (Ruang guru, Kelas 1–6) tidak lengkap. Atur manual lewat pilihan Gedung di tiap kartu.");
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Yakin? Ketuk lagi"; setTimeout(() => { delete b.dataset.armed; b.textContent = "🏢 Atur 2 gedung"; }, 4000); return; }
+  paket.forEach(x => { delete x.gedung; });
+  ["kelas1", "kelas2", "kelas3"].forEach(n => { by(n).gedung = "ruangguru"; });
+  ["kelas5", "kelas6"].forEach(n => { by(n).gedung = "kelas4"; });
+  saveState(); cloudSoon(1500); delete b.dataset.armed; b.textContent = "🏢 Atur 2 gedung"; renderRoomVid();
+  toast("Gedung 1: Ruang guru + Kelas 1–3. Gedung 2: Kelas 4–6. Video gedung cukup direkam di Ruang guru dan Kelas 4.");
+});
 $("rvStage").addEventListener("change", e => {
   if (e.target.value === "__date") { e.target.value = String(rvSt()); const d = new Date(); $("rvDateIn").value = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; $("rvDateBox").hidden = false; return; }
   if (e.target.value === "__new") { e.target.value = String(rvSt()); $("rvNewBox").hidden = false; $("rvNewIn").value = ""; $("rvNewIn").focus(); return; }
