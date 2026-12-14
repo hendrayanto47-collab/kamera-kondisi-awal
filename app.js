@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.39.3 · 14 Des 2026";
+const APP_VERSION = "2.40.0 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1299,7 +1299,8 @@ function renderRoomVid() {
         : `<label class="f" style="margin:4px 0">Gedung<select data-rvged="${esc(p.id)}"><option value="">Gedung sendiri — rekam 8 video</option>${paket.filter(x => x.id !== p.id && !x.gedung && !isLing(x)).map(x => `<option value="${esc(x.id)}"${p.gedung === x.id ? " selected" : ""}>Satu gedung dengan ${esc(x.nama)} — rekam 4 video</option>`).join("")}</select></label>`}
       ${anchorOf(p) !== p ? `<p class="hint" style="margin:4px 0">🏢 Video gedung (4 sudut) ikut <b>${esc(anchorOf(p).nama)}</b>${gedClips(p, st).length ? ` · sudah ${gedClips(p, st).length}/4` : " · belum direkam di sana"}.</p>` : ""}
       <div class="rvshots">${shotsFor(p).map((x, i) => { const has = clips.some(([, v]) => v.shot === x.id);
-        return `<span class="${has ? "on" : ""}">${has ? "✓" : i + 1} ${esc(x.s)}</span>`; }).join("")}</div>
+        return `<button type="button" class="shotchip${has ? " on" : ""}" data-rvpick="${esc(p.id)}|${esc(x.id)}">${has ? "✓" : i + 1} ${esc(x.s)}</button>`; }).join("")}</div>
+      <p class="hint" style="margin:2px 0">Ketuk salah satu sudut di atas untuk merekam sudut itu, atau merekam ulang.</p>
       ${clips.some(([, v]) => !v.shot) ? `<p class="hint rvwarn">Ada video tanpa label sudut. Ketuk nomor videonya lalu pilih <b>Sudut video ini</b> agar tersusun rapi.</p>` : ""}
       ${n ? `<div class="rvclips">${clips.map(([k, v], i) => `<button type="button" class="rvclip" data-rvplay="${esc(k)}" aria-label="Putar video ${i + 1}">${two(i + 1)}${shotOf(p, v) ? " " + esc(shotOf(p, v).s) : ""}<small>${Math.round(v.dur || 0)} dtk${v.native ? " · 📱" : v.plain || v.hasPlain ? " · 2v" : v.nostamp ? " · polos" : ""}${v.remote && !v.blob ? " · ☁" : ""}</small></button>`).join("")}</div>` : ""}
       <div class="acts advbox"><button class="btn${ok ? "" : " primary"}" type="button" data-rvrec="${esc(p.id)}">${n ? "Rekam lagi" : `Rekam ${need} video`}</button>
@@ -1367,17 +1368,21 @@ let natPending = null;
 const natInput = document.createElement("input");
 natInput.type = "file"; natInput.accept = "video/*"; natInput.setAttribute("capture", "environment"); natInput.hidden = true;
 document.body.appendChild(natInput);
-function natPanel(p, st) {
-  const sh = nextShot(p, st);
+const dropShot = (p, st, shotId, exceptKey) => roomClips(p.id, st).filter(([k, v]) => v.shot === shotId && k !== exceptKey).forEach(([k, v]) => {
+  if (v.url) URL.revokeObjectURL(v.url); if (v.purl) URL.revokeObjectURL(v.purl); cloudForget(v); videos.delete(k); dbPut(k, null); });
+function natPanel(p, st, forceId) {
+  const sh = forceId ? shotsFor(p).find(x => x.id === forceId) : nextShot(p, st);
+  const redo = forceId && roomClips(p.id, st).some(([, v]) => v.shot === forceId);
   const card = $("rvList").querySelector(`[data-rvnat="${CSS.escape(p.id)}"]`).closest(".rvroom");
   card.querySelectorAll(".rvnat").forEach(x => x.remove());
   const box = document.createElement("div"); box.className = "rvnat";
   box.innerHTML = `<div class="rvnat-row"><i class="vr-fig">${sh && window.KKA ? KKA.PLAN[sh.fig] || "" : ""}</i>
       <div><b>${esc(sh ? sh.t : "Video tambahan")}</b><span>${esc(sh ? sh.d : "Semua sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan.")}</span></div></div>
     <p class="hint" style="margin:0">Kamera HP akan terbuka. <b>Pegang HP mendatar (landscape)</b>, rekam <b>5–10 detik</b>, lalu tekan Gunakan/OK.</p>
-    <div class="acts"><button class="btn primary" type="button" data-natgo="${esc(p.id)}">Buka Kamera HP</button><button class="btn ghost" type="button" data-natx>Batal</button></div>`;
+    ${redo ? `<p class="hint" style="margin:0"><b>Sudut ini sudah ada videonya.</b> Video baru akan menggantikan yang lama.</p>` : ""}
+    <div class="acts"><button class="btn primary" type="button" data-natgo="${esc(p.id)}">📱 Buka Kamera HP</button>${forceId ? `<button class="btn" type="button" data-rv1="${esc(p.id)}|${esc(forceId)}">Rekam di aplikasi</button>` : ""}<button class="btn ghost" type="button" data-natx>Batal</button></div>`;
   card.querySelector(".acts").after(box);
-  natPending = { pid: p.id, st, shot: sh ? sh.id : undefined };
+  natPending = { pid: p.id, st, shot: sh ? sh.id : undefined, replace: !!forceId };
 }
 function videoMeta(blob) {
   return new Promise(res => {
@@ -1427,9 +1432,10 @@ natInput.addEventListener("change", async () => {
   else blob = new Blob([file], { type: mime });
   const sh = shotsFor(p).find(x => x.id === pend.shot);
   const t = file.lastModified && Math.abs(Date.now() - file.lastModified) < 3600e3 ? file.lastModified : Date.now();
-  saveVideo({ blob, mime, ext, dur: m.dur || 0, t, title: `${p.nama} · ${sh ? sh.t : "Video tambahan"} · ${stageName(pend.st)}`,
+  const nk = saveVideo({ blob, mime, ext, dur: m.dur || 0, t, title: `${p.nama} · ${sh ? sh.t : "Video tambahan"} · ${stageName(pend.st)}`,
     room: p.id, st: pend.st, shot: pend.shot, nostamp: true, native: true },
     `Video Kamera HP tersimpan (${(m.dur || 0).toFixed(1)} dtk, ${(blob.size / 1048576).toFixed(1)} MB).${(() => { const nx = shotsFor(p).find(x => x.id !== pend.shot && !roomClips(p.id, pend.st).some(([, c]) => c.shot === x.id)); return nx ? " Berikutnya: " + nx.t + "." : ""; })()}`);
+  if (pend.replace && pend.shot) { dropShot(p, pend.st, pend.shot, nk); render(); }
 });
 
 // Label sudut & pilihan "pakai di video utuh" untuk klip yang sudah direkam (mis. sebelum ada arahan sudut)
@@ -1456,32 +1462,38 @@ $("rvList").addEventListener("change", e => {
     toast(use.checked ? "Video ini dipakai di video utuh." : "Video ini dilewati di video utuh (file aslinya tetap ada untuk Drive).");
   }
 });
-function recordRoom(p, st) {
+function recordRoom(p, st, forceId) {
   if (!profil.nama) { toast("Isi nama sekolah dan NPSN dulu."); return; }
   refreshGps();
   const clipNo = () => roomClips(p.id, st).length + 1;
   const extra = { s: "Tambahan", t: "Video tambahan", fig: "ruang", d: "Semua sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan, atau tutup kamera (✕)." };
-  const shot = () => nextShot(p, st) || extra;
+  const forced = forceId ? shotsFor(p).find(x => x.id === forceId) : null;
+  const shot = () => forced || nextShot(p, st) || extra;
   KKAVid.openRecorder({
-    title: `${p.nama} · ${stageName(st)}`, titleFn: () => `${p.nama} · ${rvDone(p, st) + 1 <= rvNeed(p) ? rvDone(p, st) + 1 + "/" + rvNeed(p) : "+"} ${shot().t}`,
+    title: `${p.nama} · ${stageName(st)}`, titleFn: () => forced ? `${p.nama} · ${forced.t}` : `${p.nama} · ${rvDone(p, st) + 1 <= rvNeed(p) ? rvDone(p, st) + 1 + "/" + rvNeed(p) : "+"} ${shot().t}`,
     shotFn: shot,
-    multi: true, minSec: RV_MIN_SEC, maxSec: RV_MAX_SEC, stampMode: vidStamp, horizon: vidHorizon, quality: vidQuality,
+    multi: !forced, minSec: RV_MIN_SEC, maxSec: RV_MAX_SEC, stampMode: vidStamp, horizon: vidHorizon, quality: vidQuality,
     audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO PER RUANGAN" + (isDS(st) && st !== dsOf(Date.now()) ? " · WAKTU INPUT MANUAL" : ""),
     address: vidAddress,
     onSaved: v => {
       const n = clipNo(), sh = shot();
-      saveVideo({ ...v, title: `${p.nama} · ${sh.t} · ${stageName(st)}`, room: p.id, st, shot: sh === extra ? undefined : sh.id },
-        rvDone(p, st) >= rvNeed(p) ? `Video tersimpan. ${p.nama} sudah lengkap ${rvNeed(p)} video — boleh tutup kamera (✕).` : `Video ${rvDone(p, st)}/${rvNeed(p)} tersimpan. Berikutnya: ${(shotsFor(p).find(x => x.id !== sh.id && !roomClips(p.id, st).some(([, c]) => c.shot === x.id)) || extra).t}.`);
+      let nk; nk = saveVideo({ ...v, title: `${p.nama} · ${sh.t} · ${stageName(st)}`, room: p.id, st, shot: sh === extra ? undefined : sh.id },
+        forced ? `${sh.t} tersimpan.` : rvDone(p, st) >= rvNeed(p) ? `Video tersimpan. ${p.nama} sudah lengkap ${rvNeed(p)} video — boleh tutup kamera (✕).` : `Video ${rvDone(p, st)}/${rvNeed(p)} tersimpan. Berikutnya: ${(shotsFor(p).find(x => x.id !== sh.id && !roomClips(p.id, st).some(([, c]) => c.shot === x.id)) || extra).t}.`);
+      if (forced) { dropShot(p, st, forced.id, nk); render(); }
     },
     onError: m => toast(m),
     onUnsupported: () => toast("Perekam di aplikasi tidak didukung HP ini."),
   });
 }
+
 $("rvList").addEventListener("click", e => {
   const r = e.target.closest("[data-rvrec]"), sh = e.target.closest("[data-rvshare]"), pl = e.target.closest("[data-rvplay]");
   const pastDay = () => isDS(rvSt()) && rvSt() !== dsOf(Date.now());
   const PAST = null; // tanggal lampau boleh: stamp diberi tanda "waktu input manual"
   if (r) { if (pastDay()) toast("Tanggal lampau: tanggal rekaman sebenarnya hari ini, jadi stamp ditandai \"waktu input manual\"."); const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
+  const pk = e.target.closest("[data-rvpick]"), one = e.target.closest("[data-rv1]");
+  if (pk) { const [pid, sid] = pk.dataset.rvpick.split("|"), p = paket.find(x => x.id === pid); if (p) { if (pastDay()) toast("Tanggal lampau: stamp (bila dicentang) ditandai \"waktu input manual\"."); natPanel(p, rvSt(), sid); } return; }
+  if (one) { const [pid, sid] = one.dataset.rv1.split("|"), p = paket.find(x => x.id === pid); natPending = null; $("rvList").querySelectorAll(".rvnat").forEach(x => x.remove()); if (p) recordRoom(p, rvSt(), sid); return; }
   const nat = e.target.closest("[data-rvnat]"), go = e.target.closest("[data-natgo]");
   if (nat) { const p = paket.find(x => x.id === nat.dataset.rvnat); if (p) natPanel(p, rvSt()); }
   if (go) natInput.click();
