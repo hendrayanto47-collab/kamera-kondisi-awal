@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.39.1 · 14 Des 2026";
+const APP_VERSION = "2.39.2 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1201,7 +1201,11 @@ $("pHLock").checked = vidHorizon;
 $("pHLock").addEventListener("change", e => { vidHorizon = e.target.checked; try { localStorage.setItem("kka-hlock", vidHorizon ? "1" : "0"); } catch (er) {}
   toast(vidHorizon ? "Horizon video diluruskan otomatis (halus)." : "Horizon video tidak diluruskan: gambar persis seperti kamera."); });
 // Setiap rekaman selalu menyimpan 2 file: dengan stamp + polos (tanpa stamp)
-const vidStamp = "both";
+let vidStamp = "plain"; // video per ruangan: default rekaman asli tanpa stamp (juknis); "both" = tambah salinan ber-stamp
+try { if (localStorage.getItem("kka-vstamp") === "both") vidStamp = "both"; } catch (e) {}
+$("vidStampBoth").checked = vidStamp === "both";
+$("vidStampBoth").addEventListener("change", e => { vidStamp = e.target.checked ? "both" : "plain"; try { localStorage.setItem("kka-vstamp", vidStamp); } catch (er) {}
+  toast(vidStamp === "both" ? "Rekaman berikutnya: 2 file (asli + ber-stamp)." : "Rekaman berikutnya: hanya asli, tanpa stamp."); });
 const verBlob = (v, ver) => (ver === "polos" ? v.plain || (v.nostamp ? v.blob : null) : v.nostamp ? null : v.blob);
 const verTag = v => (v.plain ? "2 versi" : v.nostamp ? "polos" : "stamp");
 $("vidAudio").addEventListener("change", e => { vidAudio = e.target.checked; try { localStorage.setItem("kka-vaudio", vidAudio ? "1" : "0"); } catch (e) {} });
@@ -1249,8 +1253,13 @@ const RV_OLD = [
   { id: "dalam", s: "Dalam (lama)", t: "Dalam ruangan (lama)" },
   { id: "detail", s: "Detail (lama)", t: "Detail pekerjaan (lama)" },
 ];
-const shotsFor = p => (/lingkungan/i.test(p.grup + " " + p.nama) ? RV_SHOTS.lingkungan : RV_SHOTS.ruang);
+/* Beberapa ruang bisa satu gedung (menyatu): video 4 sudut GEDUNG cukup direkam sekali, di ruang induk. */
+const isLing = p => /lingkungan/i.test(p.grup + " " + p.nama);
+const anchorOf = p => { const a = p.gedung && !isLing(p) ? paket.find(x => x.id === p.gedung && !x.gedung) : null; return a || p; };
+const isGedShot = x => x.grp === "Gedung";
+const shotsFor = p => (isLing(p) ? RV_SHOTS.lingkungan : anchorOf(p) === p ? RV_SHOTS.ruang : RV_SHOTS.ruang.filter(x => !isGedShot(x)));
 const rvNeed = p => shotsFor(p).length;
+const gedClips = (p, st) => (anchorOf(p) === p ? [] : roomClips(anchorOf(p).id, st).filter(([, v]) => RV_SHOTS.ruang.some(x => x.id === v.shot && isGedShot(x))));
 const rvDone = (p, st) => { const c = roomClips(p.id, st); return shotsFor(p).filter(x => c.some(([, v]) => v.shot === x.id)).length; };
 const shotOf = (p, v) => shotsFor(p).find(x => x.id === v.shot) || RV_OLD.find(x => x.id === v.shot);
 function nextShot(p, st) {
@@ -1286,6 +1295,9 @@ function renderRoomVid() {
     const hasP = clips.some(([, v]) => v.plain || v.hasPlain || v.nostamp), hasS = clips.some(([, v]) => !v.nostamp);
     return `<div class="rvroom${ok ? " ok" : ""}">
       <div class="rvhead"><b>${esc(p.nama)}</b><span class="rvcount">${nd}/${need} video${n > nd ? ` (+${n - nd})` : ""}</span>${allUp ? '<small class="okc">✓ Drive</small>' : ""}</div>
+      ${isLing(p) ? "" : paket.some(x => x.gedung === p.id) ? `<p class="hint" style="margin:4px 0">🏢 Video gedung ruang ini dipakai juga oleh ruang lain yang satu gedung.</p>`
+        : `<label class="f" style="margin:4px 0">Gedung<select data-rvged="${esc(p.id)}"><option value="">Gedung sendiri — rekam 8 video</option>${paket.filter(x => x.id !== p.id && !x.gedung && !isLing(x)).map(x => `<option value="${esc(x.id)}"${p.gedung === x.id ? " selected" : ""}>Satu gedung dengan ${esc(x.nama)} — rekam 4 video</option>`).join("")}</select></label>`}
+      ${anchorOf(p) !== p ? `<p class="hint" style="margin:4px 0">🏢 Video gedung (4 sudut) ikut <b>${esc(anchorOf(p).nama)}</b>${gedClips(p, st).length ? ` · sudah ${gedClips(p, st).length}/4` : " · belum direkam di sana"}.</p>` : ""}
       <div class="rvshots">${shotsFor(p).map((x, i) => { const has = clips.some(([, v]) => v.shot === x.id);
         return `<span class="${has ? "on" : ""}">${has ? "✓" : i + 1} ${esc(x.s)}</span>`; }).join("")}</div>
       ${clips.some(([, v]) => !v.shot) ? `<p class="hint rvwarn">Ada video tanpa label sudut. Ketuk nomor videonya lalu pilih <b>Sudut video ini</b> agar tersusun rapi.</p>` : ""}
@@ -1294,7 +1306,7 @@ function renderRoomVid() {
       <button class="btn" type="button" data-rvnat="${esc(p.id)}" title="Pakai aplikasi Kamera bawaan HP: stabil &amp; kualitas terbaik">📱 Kamera HP</button>
       <button class="btn${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="${hasP ? "polos" : "stamp"}" ${n ? "" : "disabled"}>Unggah ke Drive (asli)</button>${hasP && hasS ? `<button class="btn adv" type="button" data-rvshare="${esc(p.id)}" data-ver="stamp">Versi stamp</button>` : ""}<button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div></div>`;
   }).join("");
-  $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (8 video: 4 sudut gedung + 4 sudut ruangan, @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
+  $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (per ruangan: 4 sudut gedung + 4 sudut ruangan; ruang satu gedung cukup 4 video ruangan; @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
 }
 $("rvStage").addEventListener("change", e => {
   if (e.target.value === "__date") { e.target.value = String(rvSt()); const d = new Date(); $("rvDateIn").value = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; $("rvDateBox").hidden = false; return; }
@@ -1410,6 +1422,10 @@ natInput.addEventListener("change", async () => {
 
 // Label sudut & pilihan "pakai di video utuh" untuk klip yang sudah direkam (mis. sebelum ada arahan sudut)
 $("rvList").addEventListener("change", e => {
+  const gd = e.target.closest("[data-rvged]");
+  if (gd) { const p = paket.find(x => x.id === gd.dataset.rvged); if (!p) return;
+    p.gedung = gd.value || undefined; saveState(); cloudSoon(1500); renderRoomVid();
+    return toast(p.gedung ? `${p.nama} satu gedung dengan ${paket.find(x => x.id === p.gedung).nama}: cukup 4 video ruangan.` : `${p.nama} gedung sendiri: 8 video.`); }
   const sh = e.target.closest("[data-rvshot]"), use = e.target.closest("[data-rvuse]");
   if (sh) {
     const v = videos.get(sh.dataset.rvshot); if (!v) return;
@@ -1460,7 +1476,7 @@ $("rvList").addEventListener("click", e => {
   if (e.target.closest("[data-natx]")) { natPending = null; e.target.closest(".rvnat").remove(); }
   if (sh) {
     const ver = sh.dataset.ver || "stamp", p = paket.find(x => x.id === sh.dataset.rvshare), st = rvSt();
-    const clips = roomClips(p.id, st).map(([k, v], i) => [k, v, i]).filter(([, v]) => verBlob(v, ver));
+    const clips = [...gedClips(p, st), ...roomClips(p.id, st)].map(([k, v], i) => [k, v, i]).filter(([, v]) => verBlob(v, ver));
     if (!clips.length) return toast(`Belum ada video versi ${ver}.`);
     if (rvDone(p, st) < rvNeed(p)) toast(`Baru ${rvDone(p, st)} dari ${rvNeed(p)} video wajib. Lengkapi dulu bila bisa.`);
     if (ver === "stamp" && clips.some(([, v]) => v.plain || v.nostamp)) toast("Ini versi ber-stamp. Untuk laporan, unggah versi asli (tombol Unggah ke Drive).");
@@ -1653,7 +1669,7 @@ $("vidRec").addEventListener("click", () => {
   if (!profil.nama) { toast("Isi nama sekolah dan NPSN dulu."); return; }
   refreshGps();
   KKAVid.openRecorder({
-    title, stampMode: vidStamp, horizon: vidHorizon, quality: vidQuality, audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO DOKUMENTASI",
+    title, stampMode: "both", horizon: vidHorizon, quality: vidQuality, audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO DOKUMENTASI",
     address: vidAddress,
     onSaved: v => saveVideo({ ...v, title }),
     onError: m => toast(m),
