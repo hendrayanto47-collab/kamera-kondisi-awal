@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.39.0 · 14 Des 2026";
+const APP_VERSION = "2.39.1 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1275,7 +1275,7 @@ function renderRoomVid() {
   const pctLabel = x => { const d = Object.entries(dayPct()).find(([, p]) => p === x); return `${stageName(x)}${d ? ` (tgl ${dsShort(-Number(d[0].replace(/-/g, "")))})` : ""}`; };
   $("rvStage").innerHTML = `<optgroup label="Per tanggal">${days.map(x => `<option value="${x}">${x === today ? `Hari ini (${dsLong(x)})` : `Tanggal ${dsLong(x)}`}</option>`).join("")}</optgroup>`
     + `<optgroup label="Per persen">${STAGES.map(x => `<option value="${x}">${esc(pctLabel(x))}</option>`).join("")}</optgroup>`
-    + `<option value="__new">＋ Tahap persen baru…</option>`;
+    + `<option value="__date">＋ Tanggal lain…</option><option value="__new">＋ Tahap persen baru…</option>`;
   $("rvToPct").hidden = !isDS(st);
   $("rvStage").value = String(st);
   $("rvFolder").textContent = rvFolder(st);
@@ -1297,6 +1297,7 @@ function renderRoomVid() {
   $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (8 video: 4 sudut gedung + 4 sudut ruangan, @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
 }
 $("rvStage").addEventListener("change", e => {
+  if (e.target.value === "__date") { e.target.value = String(rvSt()); const d = new Date(); $("rvDateIn").value = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; $("rvDateBox").hidden = false; return; }
   if (e.target.value === "__new") { e.target.value = String(rvSt()); $("rvNewBox").hidden = false; $("rvNewIn").value = ""; $("rvNewIn").focus(); return; }
   rvStage = +e.target.value; try { localStorage.setItem("kka-rvstage", rvStage); } catch (er) {} renderRoomVid();
 });
@@ -1310,6 +1311,14 @@ function rvAddStage() {
   toast(`Tahap ${pn(n)}% dipilih. Folder Drive: VIDEO_REVITSD_${pn(n)}. Tahap ini juga muncul di menu Foto.`);
 }
 $("rvNewOk").addEventListener("click", rvAddStage);
+// Pilih tanggal mana pun untuk video (rekaman baru di tanggal lampau ditandai "waktu input manual" di versi stamp)
+$("rvDateOk").addEventListener("click", () => {
+  const [y, m, d] = ($("rvDateIn").value || "").split("-").map(Number); if (!y) return toast("Pilih tanggalnya dulu.");
+  const t = new Date(y, m - 1, d, 12).getTime(); if (t > Date.now() + 864e5) return toast("Tanggal belum tiba.");
+  rvStage = dsOf(t); try { localStorage.setItem("kka-rvstage", rvStage); } catch (er) {}
+  $("rvDateBox").hidden = true; renderRoomVid(); toast(`Tanggal ${dsLong(rvStage)} dipilih.`);
+});
+$("rvDateX").addEventListener("click", () => { $("rvDateBox").hidden = true; });
 // Tanggal → persen dari layar video (foto tanggal itu ikut pindah juga)
 $("rvToPct").addEventListener("click", () => { $("rvPctBox").hidden = false; $("rvPctIn").value = ""; $("rvPctIn").focus(); delete $("rvPctOk").dataset.armed; $("rvPctOk").textContent = "Simpan"; });
 $("rvPctX").addEventListener("click", () => { $("rvPctBox").hidden = true; });
@@ -1429,7 +1438,7 @@ function recordRoom(p, st) {
     title: `${p.nama} · ${stageName(st)}`, titleFn: () => `${p.nama} · ${rvDone(p, st) + 1 <= rvNeed(p) ? rvDone(p, st) + 1 + "/" + rvNeed(p) : "+"} ${shot().t}`,
     shotFn: shot,
     multi: true, minSec: RV_MIN_SEC, maxSec: RV_MAX_SEC, stampMode: vidStamp, horizon: vidHorizon, quality: vidQuality,
-    audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO PER RUANGAN",
+    audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO PER RUANGAN" + (isDS(st) && st !== dsOf(Date.now()) ? " · WAKTU INPUT MANUAL" : ""),
     address: vidAddress,
     onSaved: v => {
       const n = clipNo(), sh = shot();
@@ -1443,10 +1452,10 @@ function recordRoom(p, st) {
 $("rvList").addEventListener("click", e => {
   const r = e.target.closest("[data-rvrec]"), sh = e.target.closest("[data-rvshare]"), pl = e.target.closest("[data-rvplay]");
   const pastDay = () => isDS(rvSt()) && rvSt() !== dsOf(Date.now());
-  const PAST = "Ini tanggal yang sudah lewat. Rekaman baru bertanggal hari ini — pilih Tahap: Hari ini.";
-  if (r) { if (pastDay()) return toast(PAST); const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
+  const PAST = null; // tanggal lampau boleh: stamp diberi tanda "waktu input manual"
+  if (r) { if (pastDay()) toast("Tanggal lampau: tanggal rekaman sebenarnya hari ini, jadi stamp ditandai \"waktu input manual\"."); const p = paket.find(x => x.id === r.dataset.rvrec); if (p) recordRoom(p, rvSt()); }
   const nat = e.target.closest("[data-rvnat]"), go = e.target.closest("[data-natgo]");
-  if (nat) { if (pastDay()) return toast(PAST); const p = paket.find(x => x.id === nat.dataset.rvnat); if (p) natPanel(p, rvSt()); }
+  if (nat) { const p = paket.find(x => x.id === nat.dataset.rvnat); if (p) natPanel(p, rvSt()); }
   if (go) natInput.click();
   if (e.target.closest("[data-natx]")) { natPending = null; e.target.closest(".rvnat").remove(); }
   if (sh) {
