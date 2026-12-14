@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.38.1 · 12 Des 2026";
+const APP_VERSION = "2.39.0 · 14 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1217,14 +1217,24 @@ function saveVideo(v, msg) {
 /* ---------- Video per ruangan (ketentuan Dokumentasi Bulanan revitsd.kemendikdasmen.go.id) ----------
    Folder utama Google Drive "VIDEO_REVITSD_<persen>" berisi subfolder per nama ruangan;
    tiap subfolder minimal 4 file rekaman video ASLI (tanpa edit) berdurasi 5–10 detik. */
-const RV_MIN = 4, RV_MIN_SEC = 5, RV_MAX_SEC = 10;
-/* Urutan sudut wajib per ruangan (4 video). Ruang "Lingkungan" memakai urutan sendiri. */
+const RV_MIN_SEC = 5, RV_MAX_SEC = 10;
+/* Ketentuan: wajib 4 sudut video untuk GEDUNG dan 4 sudut video untuk RUANGAN (dalam) = 8 video per ruang.
+   Sudut: depan · serong kanan 45° · serong kiri 45° · belakang. Ruang "Lingkungan" memakai urutan sendiri (4 video). */
+const SUDUT4 = [
+  { id: "depan", s: "Depan", n: "Tampak Depan", fig: "depan", g: "Berdiri 5–10 m di depan, seluruh {x} masuk bingkai. Tahan diam 2 detik, lalu geser pelan dari kiri ke kanan." },
+  { id: "kanan", s: "Serong Kanan", n: "Tampak Serong Kanan 45°", fig: "serongkanan", g: "Pindah ke pojok depan-kanan (serong 45°). Dinding depan dan samping kanan terlihat bersamaan, geser pelan." },
+  { id: "kiri", s: "Serong Kiri", n: "Tampak Serong Kiri 45°", fig: "serongkiri", g: "Pindah ke pojok depan-kiri (serong 45°). Dinding depan dan samping kiri terlihat bersamaan, geser pelan." },
+  { id: "belakang", s: "Belakang", n: "Tampak Belakang", fig: "belakang", g: "Pindah ke sisi belakang. Seluruh {x} masuk bingkai, geser pelan." },
+];
 const RV_SHOTS = {
   ruang: [
-    { id: "depan", s: "Depan", t: "Tampak depan", fig: "depan", d: "Berdiri 5–10 m di depan ruang, seluruh bangunan masuk bingkai. Tahan diam 2 detik, lalu geser pelan dari kiri ke kanan." },
-    { id: "serong", s: "Serong", t: "Tampak serong/samping", fig: "serongkanan", d: "Pindah ke sudut bangunan (serong 45°). Rekam sisi samping dan atap, geser pelan." },
-    { id: "dalam", s: "Dalam", t: "Dalam ruangan", fig: "ruang", d: "Berdiri di ambang pintu. Rekam seluruh isi ruang: dinding, lantai, plafon, jendela. Geser pelan." },
-    { id: "detail", s: "Detail", t: "Detail pekerjaan", fig: "samping", d: "Dekati bagian yang rusak atau sedang dikerjakan: atap, plafon, dinding, lantai, pintu/jendela. Tahan stabil." },
+    ...SUDUT4.map(a => ({ id: a.id === "depan" ? "depan" : "g-" + a.id, grp: "Gedung", s: "Gedung · " + a.s, t: "Gedung " + a.n, fig: a.fig,
+      d: "GEDUNG (luar). " + a.g.replace("{x}", "bangunan") })),
+    ...SUDUT4.map(a => ({ id: "r-" + a.id, grp: "Ruangan", s: "Ruangan · " + a.s, t: "Ruangan " + a.n, fig: "ruang",
+      d: "RUANGAN (dalam). " + (a.id === "depan" ? "Berdiri di ambang pintu, rekam seluruh isi ruang ke arah dinding depan: dinding, lantai, plafon, jendela. Geser pelan."
+        : a.id === "belakang" ? "Dari dekat dinding depan, hadap ke belakang ruang: dinding, lantai, plafon, jendela. Geser pelan."
+        : a.id === "kanan" ? "Dari pojok kiri ruang, arahkan serong 45° ke pojok kanan seberang. Lantai, dinding, plafon masuk bingkai. Geser pelan."
+        : "Dari pojok kanan ruang, arahkan serong 45° ke pojok kiri seberang. Lantai, dinding, plafon masuk bingkai. Geser pelan.") })),
   ],
   lingkungan: [
     { id: "akses", s: "Akses", t: "Gerbang/akses masuk", fig: "depan", d: "Berdiri di gerbang atau jalan masuk sekolah. Rekam ke arah area pekerjaan, geser pelan." },
@@ -1233,8 +1243,16 @@ const RV_SHOTS = {
     { id: "detail", s: "Detail", t: "Detail pekerjaan", fig: "samping", d: "Dekati detail kondisi/hasil pekerjaan. Tahan stabil." },
   ],
 };
+// video dari versi sebelumnya (serong / dalam / detail) tetap dikenali, tapi tidak dihitung wajib
+const RV_OLD = [
+  { id: "serong", s: "Serong (lama)", t: "Tampak serong/samping (lama)" },
+  { id: "dalam", s: "Dalam (lama)", t: "Dalam ruangan (lama)" },
+  { id: "detail", s: "Detail (lama)", t: "Detail pekerjaan (lama)" },
+];
 const shotsFor = p => (/lingkungan/i.test(p.grup + " " + p.nama) ? RV_SHOTS.lingkungan : RV_SHOTS.ruang);
-const shotOf = (p, v) => shotsFor(p).find(x => x.id === v.shot);
+const rvNeed = p => shotsFor(p).length;
+const rvDone = (p, st) => { const c = roomClips(p.id, st); return shotsFor(p).filter(x => c.some(([, v]) => v.shot === x.id)).length; };
+const shotOf = (p, v) => shotsFor(p).find(x => x.id === v.shot) || RV_OLD.find(x => x.id === v.shot);
 function nextShot(p, st) {
   const done = new Set(roomClips(p.id, st).map(([, v]) => v.shot));
   return shotsFor(p).find(x => !done.has(x.id)) || null;
@@ -1242,7 +1260,7 @@ function nextShot(p, st) {
 let rvStage = null;
 try { const x = localStorage.getItem("kka-rvstage"); if (x != null) rvStage = +x; } catch (e) {}
 const rvSt = () => (rvStage != null && (STAGES.includes(rvStage) || isDS(rvStage)) ? rvStage : fMode === "date" ? dsOf(Date.now()) : STAGES.includes(view) ? view : 0);
-const SHOT_ORDER = ["depan", "akses", "serong", "halaman", "dalam", "titik", "detail"];
+const SHOT_ORDER = ["depan", "g-kanan", "g-kiri", "g-belakang", "r-depan", "r-kanan", "r-kiri", "r-belakang", "akses", "serong", "halaman", "dalam", "titik", "detail"];
 const shotRank = v => { const i = SHOT_ORDER.indexOf(v.shot); return i < 0 ? 99 : i; };
 const roomClips = (pid, st) => [...videos.entries()].filter(([, v]) => v.room === pid && v.st === st)
   .sort((a, b) => shotRank(a[1]) - shotRank(b[1]) || a[1].t - b[1].t);
@@ -1263,21 +1281,20 @@ function renderRoomVid() {
   $("rvFolder").textContent = rvFolder(st);
   let done = 0;
   $("rvList").innerHTML = paket.map(p => {
-    const clips = roomClips(p.id, st), n = clips.length, ok = n >= RV_MIN; if (ok) done++;
+    const clips = roomClips(p.id, st), n = clips.length, nd = rvDone(p, st), need = rvNeed(p), ok = nd >= need; if (ok) done++;
     const allUp = n && clips.every(([, v]) => v.up || v.upPlain);
     const hasP = clips.some(([, v]) => v.plain || v.hasPlain || v.nostamp), hasS = clips.some(([, v]) => !v.nostamp);
     return `<div class="rvroom${ok ? " ok" : ""}">
-      <div class="rvhead"><b>${esc(p.nama)}</b><span class="rvcount">${n}/${RV_MIN} video</span>${allUp ? '<small class="okc">✓ Drive</small>' : ""}</div>
+      <div class="rvhead"><b>${esc(p.nama)}</b><span class="rvcount">${nd}/${need} video${n > nd ? ` (+${n - nd})` : ""}</span>${allUp ? '<small class="okc">✓ Drive</small>' : ""}</div>
       <div class="rvshots">${shotsFor(p).map((x, i) => { const has = clips.some(([, v]) => v.shot === x.id);
         return `<span class="${has ? "on" : ""}">${has ? "✓" : i + 1} ${esc(x.s)}</span>`; }).join("")}</div>
       ${clips.some(([, v]) => !v.shot) ? `<p class="hint rvwarn">Ada video tanpa label sudut. Ketuk nomor videonya lalu pilih <b>Sudut video ini</b> agar tersusun rapi.</p>` : ""}
       ${n ? `<div class="rvclips">${clips.map(([k, v], i) => `<button type="button" class="rvclip" data-rvplay="${esc(k)}" aria-label="Putar video ${i + 1}">${two(i + 1)}${shotOf(p, v) ? " " + esc(shotOf(p, v).s) : ""}<small>${Math.round(v.dur || 0)} dtk${v.native ? " · 📱" : v.plain || v.hasPlain ? " · 2v" : v.nostamp ? " · polos" : ""}${v.remote && !v.blob ? " · ☁" : ""}</small></button>`).join("")}</div>` : ""}
-      <div class="acts advbox"><button class="btn${ok ? "" : " primary"}" type="button" data-rvrec="${esc(p.id)}">${n ? "Rekam lagi" : "Rekam 4 video"}</button>
+      <div class="acts advbox"><button class="btn${ok ? "" : " primary"}" type="button" data-rvrec="${esc(p.id)}">${n ? "Rekam lagi" : `Rekam ${need} video`}</button>
       <button class="btn" type="button" data-rvnat="${esc(p.id)}" title="Pakai aplikasi Kamera bawaan HP: stabil &amp; kualitas terbaik">📱 Kamera HP</button>
-      ${hasP && hasS ? `<button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="stamp">Unggah (stamp)</button><button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="polos">Unggah (polos)</button>`
-        : `<button class="btn adv${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="${hasP ? "polos" : "stamp"}" ${n ? "" : "disabled"}>Unggah ke Drive</button>`}<button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div></div>`;
+      <button class="btn${ok ? " primary" : ""}" type="button" data-rvshare="${esc(p.id)}" data-ver="${hasP ? "polos" : "stamp"}" ${n ? "" : "disabled"}>Unggah ke Drive (asli)</button>${hasP && hasS ? `<button class="btn adv" type="button" data-rvshare="${esc(p.id)}" data-ver="stamp">Versi stamp</button>` : ""}<button class="btn ghost morebtn" type="button">⋯ Lainnya</button></div></div>`;
   }).join("");
-  $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (min. ${RV_MIN} video @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
+  $("rvSum").textContent = `${done}/${paket.length} ruangan lengkap (8 video: 4 sudut gedung + 4 sudut ruangan, @ ${RV_MIN_SEC}–${RV_MAX_SEC} detik)`;
 }
 $("rvStage").addEventListener("change", e => {
   if (e.target.value === "__new") { e.target.value = String(rvSt()); $("rvNewBox").hidden = false; $("rvNewIn").value = ""; $("rvNewIn").focus(); return; }
@@ -1323,7 +1340,7 @@ function natPanel(p, st) {
   card.querySelectorAll(".rvnat").forEach(x => x.remove());
   const box = document.createElement("div"); box.className = "rvnat";
   box.innerHTML = `<div class="rvnat-row"><i class="vr-fig">${sh && window.KKA ? KKA.PLAN[sh.fig] || "" : ""}</i>
-      <div><b>${esc(sh ? sh.t : "Video tambahan")}</b><span>${esc(sh ? sh.d : "4 sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan.")}</span></div></div>
+      <div><b>${esc(sh ? sh.t : "Video tambahan")}</b><span>${esc(sh ? sh.d : "Semua sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan.")}</span></div></div>
     <p class="hint" style="margin:0">Kamera HP akan terbuka. <b>Pegang HP mendatar (landscape)</b>, rekam <b>5–10 detik</b>, lalu tekan Gunakan/OK.</p>
     <div class="acts"><button class="btn primary" type="button" data-natgo="${esc(p.id)}">Buka Kamera HP</button><button class="btn ghost" type="button" data-natx>Batal</button></div>`;
   card.querySelector(".acts").after(box);
@@ -1406,10 +1423,10 @@ function recordRoom(p, st) {
   if (!profil.nama) { toast("Isi nama sekolah dan NPSN dulu."); return; }
   refreshGps();
   const clipNo = () => roomClips(p.id, st).length + 1;
-  const extra = { s: "Tambahan", t: "Video tambahan", fig: "ruang", d: "4 sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan, atau tutup kamera (✕)." };
+  const extra = { s: "Tambahan", t: "Video tambahan", fig: "ruang", d: "Semua sudut wajib sudah lengkap. Rekam bagian lain yang perlu ditunjukkan, atau tutup kamera (✕)." };
   const shot = () => nextShot(p, st) || extra;
   KKAVid.openRecorder({
-    title: `${p.nama} · ${stageName(st)}`, titleFn: () => `${p.nama} · ${clipNo()}${clipNo() <= RV_MIN ? "/" + RV_MIN : ""} ${shot().t}`,
+    title: `${p.nama} · ${stageName(st)}`, titleFn: () => `${p.nama} · ${rvDone(p, st) + 1 <= rvNeed(p) ? rvDone(p, st) + 1 + "/" + rvNeed(p) : "+"} ${shot().t}`,
     shotFn: shot,
     multi: true, minSec: RV_MIN_SEC, maxSec: RV_MAX_SEC, stampMode: vidStamp, horizon: vidHorizon, quality: vidQuality,
     audio: vidAudio, idLine: `${profil.nama || "-"} · NPSN ${profil.npsn || "-"}`, zone: zoneLabel, gps: currentGps, tag: "VIDEO PER RUANGAN",
@@ -1417,7 +1434,7 @@ function recordRoom(p, st) {
     onSaved: v => {
       const n = clipNo(), sh = shot();
       saveVideo({ ...v, title: `${p.nama} · ${sh.t} · ${stageName(st)}`, room: p.id, st, shot: sh === extra ? undefined : sh.id },
-        n >= RV_MIN ? `Video ${n} tersimpan. ${p.nama} sudah ${n} video — boleh tutup kamera (✕).` : `Video ${n}/${RV_MIN} tersimpan. Berikutnya: ${(shotsFor(p).find(x => x.id !== sh.id && !roomClips(p.id, st).some(([, c]) => c.shot === x.id)) || extra).t}.`);
+        rvDone(p, st) >= rvNeed(p) ? `Video tersimpan. ${p.nama} sudah lengkap ${rvNeed(p)} video — boleh tutup kamera (✕).` : `Video ${rvDone(p, st)}/${rvNeed(p)} tersimpan. Berikutnya: ${(shotsFor(p).find(x => x.id !== sh.id && !roomClips(p.id, st).some(([, c]) => c.shot === x.id)) || extra).t}.`);
     },
     onError: m => toast(m),
     onUnsupported: () => toast("Perekam di aplikasi tidak didukung HP ini."),
@@ -1436,7 +1453,8 @@ $("rvList").addEventListener("click", e => {
     const ver = sh.dataset.ver || "stamp", p = paket.find(x => x.id === sh.dataset.rvshare), st = rvSt();
     const clips = roomClips(p.id, st).map(([k, v], i) => [k, v, i]).filter(([, v]) => verBlob(v, ver));
     if (!clips.length) return toast(`Belum ada video versi ${ver}.`);
-    if (clips.length < RV_MIN) toast(`Baru ${clips.length} video. Ketentuan minimal ${RV_MIN} video per ruangan.`);
+    if (rvDone(p, st) < rvNeed(p)) toast(`Baru ${rvDone(p, st)} dari ${rvNeed(p)} video wajib. Lengkapi dulu bila bisa.`);
+    if (ver === "stamp" && clips.some(([, v]) => v.plain || v.nostamp)) toast("Ini versi ber-stamp. Untuk laporan, unggah versi asli (tombol Unggah ke Drive).");
     const files = clips.map(([, v, i]) => new File([verBlob(v, ver)], rvName(p, i, v, ver), { type: v.mime || v.blob.type, lastModified: v.t }));
     if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: files.slice(0, 10) })) return toast("HP/browser ini belum mendukung kirim langsung ke Drive.");
     navigator.share({ files: files.slice(0, 10), title: `${p.nama} · ${rvFolder(st)}` }).then(() => {
@@ -1456,7 +1474,7 @@ $("rvList").addEventListener("click", e => {
       ${v.plain ? `<div class="seg"><button type="button" class="on" data-rvver="${v.url}">Dengan stamp</button><button type="button" data-rvver="${v.purl}">Polos</button></div>` : ""}
       <div class="rvedit">
         <label class="f">Sudut video ini<select data-rvshot="${esc(k)}"><option value="">— Tambahan / belum ditentukan —</option>
-          ${shotsFor(rp).map(x => `<option value="${x.id}" ${v.shot === x.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
+          ${[...shotsFor(rp), ...RV_OLD.filter(x => x.id === v.shot)].map(x => `<option value="${x.id}" ${v.shot === x.id ? "selected" : ""}>${esc(x.t)}</option>`).join("")}</select></label>
         <label class="chk"><input type="checkbox" data-rvuse="${esc(k)}" ${v.skip ? "" : "checked"}> Pakai di video utuh</label>
       </div>
       <div class="acts"><button class="btn" type="button" data-rvdl="${esc(k)}">Simpan ke galeri</button><button class="btn ghost" type="button" data-rvdel="${esc(k)}">Hapus video ${pl.firstChild.textContent}</button></div>`;
