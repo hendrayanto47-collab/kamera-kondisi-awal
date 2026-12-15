@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.40.1 · 14 Des 2026";
+const APP_VERSION = "2.41.0 · 15 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1625,8 +1625,13 @@ function renderVid() {
   // Pilihan isi video laporan
   const sel = $("mkScope"), prev = sel.value;
   const rvSts = STAGES.filter(st => paket.some(p => roomClips(p.id, st).length));
+  const rvDays = [...new Set([...videos.values()].filter(v => v.room && isDS(v.st)).map(v => v.st))].sort((a, b) => b - a);
+  const dayName = st => (st === dsOf(Date.now()) ? `hari ini (${dsLong(st)})` : `tanggal ${dsLong(st)}`);
   const rvOpts = [...(keys.length ? [["vb", "Gabungan video pilihan (rekaman bebas & dari galeri)"]] : []),
-    ["rv:all", "Gabungan video ruangan – semua tahap (0% → 100%)"], ...rvSts.map(st => ["rv:" + st, `Gabungan video ruangan – ${stageName(st)}`])];
+    ...rvDays.map(st => ["rv:0~" + st, `Video ruangan 0% → ${dayName(st)} (sebelum & sekarang)`]),
+    ...rvSts.filter(st => st > 0).map(st => ["rv:0~" + st, `Video ruangan 0% → ${stageName(st)} (sebelum & sekarang)`]),
+    ["rv:all", "Gabungan video ruangan – semua tahap (0% → 100%)"], ...rvSts.map(st => ["rv:" + st, `Gabungan video ruangan – ${stageName(st)}`]),
+    ...rvDays.map(st => ["rv:" + st, `Gabungan video ruangan – ${dayName(st)}`])];
   const phOpts = [["ba", "Sebelum – proses – sesudah per ruangan (before–after)"], ["keg", "Foto kegiatan (pilih judul, bisa diselingi video)"], ["cmp", "Foto: perbandingan semua tahap per ruang (0% → 100%)"], ...STAGES.map(st => [String(st), `Foto ${stageName(st)}`])];
   sel.innerHTML = `<optgroup label="Satu video utuh dari rekaman">${rvOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`
     + `<optgroup label="Dari foto">${phOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`;
@@ -1743,6 +1748,9 @@ const isReportVid = v => v.report || /^Video (utuh|laporan|gabungan)/.test(v.tit
 const mixOn = v => (v.mix !== undefined ? v.mix : !isReportVid(v));
 // Urutan: nomor urut pilihan pengguna (▲▼) bila ada, selain itu menurut waktu lalu judul
 const mixOrder = (a, b) => (a[1].ord ?? 1e15) - (b[1].ord ?? 1e15) || a[1].t - b[1].t || (a[1].title || "").localeCompare(b[1].title || "", "id", { numeric: true });
+// cakupan video ruangan: "rv:all" (semua persen), "rv:<st>" (satu tahap), "rv:0~<st>" (0% → tahap/tanggal itu)
+const rvScopeSts = sc => sc === "rv:all" ? STAGES : sc.startsWith("rv:0~") ? [0, +sc.slice(5)] : [+sc.split(":")[1]];
+const stBadge = st => (st === 0 ? "0% · KONDISI AWAL" : st === 100 ? "100% · SELESAI" : isDS(st) ? (st === dsOf(Date.now()) ? "HARI INI · " : "") + dsShort(st).toUpperCase() : `PROGRES ${pn(st)}%`);
 const freeVids = () => [...videos.entries()].filter(([, v]) => !v.room).sort(mixOrder);
 const mixKeys = () => freeVids().filter(([, v]) => mixOn(v)).map(([k]) => k);
 /* Susun video gabungan: ketuk video sesuai urutan (yang diketuk pertama = bagian 1), ketuk lagi untuk melepas.
@@ -1811,20 +1819,20 @@ function reportScenes(scope, sec) {
   const head = (kicker, title, lines, d = 3) => sc.push({ type: "title", kicker, title, lines, sec: d });
   const badgeColor = st => (st === 0 ? "#f0a050" : st === 100 ? "#4cc27e" : "#f2b705");
   if (scope.startsWith("rv")) { // gabungan video per ruangan → satu video utuh (untuk media sosial)
-    const all = scope === "rv:all", stages = all ? STAGES : [+scope.split(":")[1]];
+    const all = scope === "rv:all" || scope.startsWith("rv:0~"), stages = rvScopeSts(scope);
     const clipSec = $("mkClip").value;
     head("DOKUMENTASI REVITALISASI SD 2026", school, [idLine().replace(school + "  ·  ", ""),
-      all ? "Perjalanan pembangunan per ruangan: 0% → 100%" : `Video per ruangan · ${stageName(stages[0])}`]);
+      scope.startsWith("rv:0~") ? `Sebelum (0%) dan sekarang (${isDS(stages[1]) ? dsLong(stages[1]) : stageName(stages[1])})` : all ? "Perjalanan pembangunan per ruangan: 0% → 100%" : `Video per ruangan · ${isDS(stages[0]) ? dsLong(stages[0]) : stageName(stages[0])}`]);
     for (const p of paket) {
       const groups = stages.map(st => [st, roomClips(p.id, st)]).filter(([, c]) => c.some(([, v]) => !v.skip));
       if (!groups.length) continue;
-      head(p.grup.toUpperCase(), p.nama, [all ? `Tahap: ${groups.map(([st]) => pn(st) + "%").join(" → ")}` : stageName(stages[0])], 2);
+      head(p.grup.toUpperCase(), p.nama, [all ? `Tahap: ${groups.map(([st]) => (isDS(st) ? dsShort(st) : pn(st) + "%")).join(" → ")}` : isDS(stages[0]) ? dsLong(stages[0]) : stageName(stages[0])], 2);
       for (const [st, clips] of groups) clips.filter(([, v]) => !v.skip).forEach(([, v], i) => {
         const d = Math.max(1, v.dur || RV_MAX_SEC), sec = clipSec === "full" ? d : Math.min(d, +clipSec);
         const sh = shotOf(p, v);
         sc.push({ type: "clip", blob: ($("mkVer").value === "polos" && v.plain) || v.blob, sec,
           start: clipSec === "full" ? 0 : Math.min(1, Math.max(0, d - sec)), // lewati 1 detik pertama yang sering goyang
-          badge: st === 0 ? "0% · KONDISI AWAL" : st === 100 ? "100% · SELESAI" : `PROGRES ${pn(st)}%`, badgeColor: badgeColor(st),
+          badge: stBadge(st), badgeColor: badgeColor(st),
           label: `${p.nama}${sh ? " · " + sh.t : ""}` });
       });
     }
@@ -2261,13 +2269,14 @@ $("mkBtn").addEventListener("click", async () => {
   KKAVid.unlockAudio();
   const scope0 = $("mkScope").value;
   if (scope0.startsWith("rv")) { // klip dari HP lain diambil dulu dari Drive
-    const sts = scope0 === "rv:all" ? STAGES : [+scope0.split(":")[1]];
+    const sts = rvScopeSts(scope0);
     const need = [...videos.entries()].filter(([, v]) => v.room && sts.includes(v.st) && !v.skip).map(([k]) => k);
     if (!(await fetchVids(need, "Video ruangan siap. Membuat video utuh…"))) return;
   }
   if ((scope0 === "vb" || (scope0 === "keg" && $("mkKegVid").checked)) && !(await fetchVids(mixKeys(), "Video siap. Membuat video gabungan…"))) return;
   const scope = $("mkScope").value, sc = reportScenes(scope, +$("mkSec").value);
-  const label = scope === "rv:all" ? "Video utuh – perjalanan 0% → 100% (medsos)" : scope.startsWith("rv:") ? `Video utuh – ruangan ${stageName(+scope.split(":")[1]).toLowerCase()} (medsos)`
+  const label = scope === "rv:all" ? "Video utuh – perjalanan 0% → 100% (medsos)" : scope.startsWith("rv:0~") ? `Video utuh – 0% → ${isDS(rvScopeSts(scope)[1]) ? dsLong(rvScopeSts(scope)[1]) : stageName(rvScopeSts(scope)[1])}`
+    : scope.startsWith("rv:") && isDS(+scope.split(":")[1]) ? `Video utuh – ruangan ${dsLong(+scope.split(":")[1])}` : scope.startsWith("rv:") ? `Video utuh – ruangan ${stageName(+scope.split(":")[1]).toLowerCase()} (medsos)`
     : scope === "vb" ? `Video gabungan – ${$("mkTitle").value.trim() || "video pilihan"}`
     : scope === "ba" ? "Video sebelum & sesudah (before–after)"
     : scope === "cmp" ? "Video laporan – perbandingan 0% → 100%" : scope === "keg" ? `Video gabungan – kegiatan${$("mkTitle").value.trim() ? " – " + $("mkTitle").value.trim() : ""}` : `Video laporan – ${stageName(+scope).toLowerCase()}`;
