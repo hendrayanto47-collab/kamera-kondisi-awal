@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.42.0 · 15 Des 2026";
+const APP_VERSION = "2.43.0 · 15 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -2018,7 +2018,7 @@ function upTimeFor(sel) { // { t, manual }
   return { t, manual: !(sel.exifT && Math.abs(sel.exifT - t) <= 10 * 60000) };
 }
 function renderUp() {
-  upDefaults();
+  upDefaults(); renderSo();
   const rSel = $("upRoom"), prevR = rSel.value;
   rSel.innerHTML = paket.map(p => `<option value="${esc(p.id)}">${esc(p.nama)}</option>`).join("");
   if (paket.some(p => p.id === prevR)) rSel.value = prevR;
@@ -2095,6 +2095,62 @@ $("upSave").addEventListener("click", async () => {
   }
   render(); cloudSoon(1500);
   toast(`${ok} foto tersimpan: "${ket}" · ${p.nama}. Lihat juga di menu Kegiatan.`);
+});
+
+/* ---------- Tambah stamp saja: tanpa ruangan & keterangan, hasil diunduh ke HP ----------
+   Aturan waktu sama seperti menu Unggah: jam yang bukan waktu asli foto ditandai "waktu input manual". */
+let soSel = [];
+function soDefaults() { const d = new Date();
+  if (!$("soDate").value) $("soDate").value = `${d.getFullYear()}-${two2(d.getMonth() + 1)}-${two2(d.getDate())}`;
+  if (!$("soTime").value) $("soTime").value = `${two2(d.getHours())}:${two2(d.getMinutes())}`; }
+function soTimeFor(sel) {
+  if ($("soAsli").checked && sel.exifT) return { t: sel.exifT, manual: false };
+  const [y, m, d] = ($("soDate").value || "").split("-").map(Number), [hh, mm] = ($("soTime").value || "").split(":").map(Number);
+  const t = y && m && d ? new Date(y, m - 1, d, hh || 0, mm || 0).getTime() : null;
+  if (!t) return { t: null, manual: true };
+  return { t, manual: !(sel.exifT && Math.abs(sel.exifT - t) <= 10 * 60000) };
+}
+function renderSo() {
+  soDefaults();
+  $("soGrid").innerHTML = soSel.map((sel, i) => { const tm = soTimeFor(sel);
+    return `<div class="upslot"><div class="pv"><img src="${sel.url}" alt=""></div>
+      ${sel.stamped ? `<small class="w">Foto ini sepertinya sudah ber-stamp.</small>` : ""}
+      <small${tm.manual ? ' class="w"' : ""}>${tm.t ? `${tgl(tm.t)} ${jam(tm.t)} · ${tm.manual ? "waktu input manual" : "waktu asli foto"}` : "Isi tanggal & jam di atas."}</small>
+      <div class="acts"><button class="btn ghost" type="button" data-sodrop="${i}">Hapus dari daftar</button></div></div>`; }).join("");
+  const n = soSel.length;
+  $("soSave").disabled = !n; $("soSave").textContent = n ? `Simpan ${n} foto ber-stamp ke HP` : "Pilih foto dulu";
+  $("soHint").textContent = n && soSel.some(x => soTimeFor(x).manual) ? "Foto tanpa tanggal asli (mis. dari WhatsApp) atau yang jamnya diubah akan bertanda \"waktu input manual\" di stamp." : "";
+}
+$("soPick").addEventListener("click", () => { $("soFile").value = ""; $("soFile").click(); });
+$("soFile").addEventListener("change", async e => {
+  for (const f of [...(e.target.files || [])]) {
+    try {
+      const file = new File([await f.arrayBuffer()], f.name, { type: f.type || "image/jpeg", lastModified: f.lastModified });
+      const img = await loadImage(file), ex = await readExif(file);
+      const stamped = await hasOwnStamp(file) || !!(ex && ex.tags && STAMP_APPS.test(ex.tags)) || looksStamped(img);
+      soSel.push({ file, ex, exifT: ex && ex.t ? ex.t : null, stamped, url: URL.createObjectURL(file) });
+    } catch (er) { toast(`${f.name} tidak bisa dibaca.`); }
+  }
+  renderSo();
+});
+["soDate", "soTime", "soAsli"].forEach(id => { $(id).addEventListener("input", renderSo); $(id).addEventListener("change", renderSo); });
+$("soGrid").addEventListener("click", e => { const d = e.target.closest("[data-sodrop]"); if (!d) return;
+  const [x] = soSel.splice(+d.dataset.sodrop, 1); if (x) URL.revokeObjectURL(x.url); renderSo(); });
+$("soSave").addEventListener("click", async () => {
+  if (soSel.some(x => !soTimeFor(x).t)) return toast("Isi tanggal & jam dulu.");
+  $("soSave").disabled = true; let ok = 0;
+  for (const [i, sel] of soSel.entries()) {
+    toast(`Membuat stamp ${i + 1}/${soSel.length}…`);
+    try {
+      const img = await loadImage(sel.file), tm = soTimeFor(sel), gps = galGps(sel.ex, false);
+      const res = await stamp(img, tm.t, gps, { nama: "" }, { l: "", k: "" }, { title: "DOKUMENTASI LAPANGAN", tag: tm.manual ? "WAKTU INPUT MANUAL" : "FOTO DOKUMENTASI" });
+      const d = new Date(tm.t);
+      download(`STAMP_${d.getFullYear()}${two2(d.getMonth() + 1)}${two2(d.getDate())}_${two2(d.getHours())}${two2(d.getMinutes())}_${i + 1}.jpg`, res.blob, true);
+      ok++; await new Promise(r => setTimeout(r, 400)); // beri jeda agar unduhan beruntun tidak ditolak browser
+    } catch (er) { toast(`Foto ${i + 1} gagal diberi stamp.`); }
+  }
+  soSel.forEach(x => URL.revokeObjectURL(x.url)); soSel = []; renderSo();
+  toast(`${ok} foto ber-stamp tersimpan di HP (folder Download).`);
 });
 
 /* ---------- Tampilan sederhana / lengkap ----------

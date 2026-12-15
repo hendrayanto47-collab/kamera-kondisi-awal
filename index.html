@@ -174,9 +174,23 @@
 
   <!-- ===== Layar: Unggah foto galeri per ruangan ===== -->
   <section class="screen" id="scrUp" hidden>
+    <section class="card-s" aria-labelledby="hSo">
+      <h2 id="hSo">🕒 Tambah stamp saja</h2>
+      <p class="hint">Pilih foto, atur tanggal & jam, lalu simpan. Tanpa ruangan dan tanpa keterangan. Hasilnya disimpan ke HP (folder Download).</p>
+      <div class="row2">
+        <label class="f">Tanggal<input type="date" id="soDate"></label>
+        <label class="f">Jam<input type="time" id="soTime"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="soAsli" checked> Pakai tanggal & jam asli foto bila ada</label>
+      <button class="btn" type="button" id="soPick">📷 Pilih foto…</button>
+      <input type="file" id="soFile" accept="image/*" multiple hidden>
+      <div class="upgrid" id="soGrid"></div>
+      <p class="hint" id="soHint"></p>
+      <button class="btn big primary" id="soSave" type="button" disabled>Pilih foto dulu</button>
+    </section>
     <section class="card-s" aria-labelledby="hUp">
       <h2 id="hUp">Unggah foto dari galeri</h2>
-      <p class="hint tip">Satu ruangan sekaligus: <b>Tampak Depan, Samping, Belakang, Dalam</b>. Foto dikelompokkan menurut <b>keterangan</b> (tampil juga di menu Kegiatan, Drive: Kegiatan/keterangan/ruangan).</p>
+      <p class="hint tip">Satu ruangan sekaligus: <b>Tampak Depan, Serong Kanan, Serong Kiri, Belakang</b> (halaman: depan, kanan, kiri, belakang). Foto dikelompokkan menurut <b>keterangan</b> (tampil juga di menu Kegiatan, Drive: Kegiatan/keterangan/ruangan).</p>
       <label class="f">Stamp<select id="upMode"><option value="stamp">Pakai stamp (lokasi, tanggal, keterangan)</option><option value="raw">Tanpa stamp — foto asli apa adanya</option></select></label>
       <label class="f">Keterangan (nama kelompok & tercetak di stamp)<input type="text" id="upKet" list="upKetList" placeholder="mis. Pemasangan rangka atap" autocomplete="off"></label>
       <datalist id="upKetList"></datalist>
