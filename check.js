@@ -37,6 +37,18 @@
        <text class="g-lbl" x="88" y="79" text-anchor="middle">BANGUNAN</text>
        <text class="g-lbl g-small" x="88" y="124" text-anchor="middle">pintu (depan)</text>
        <circle class="g-cam" cx="218" cy="75" r="7"/><text class="g-lbl g-you" x="218" y="98" text-anchor="middle">ANDA</text>`),
+    hkanan: svgWrap(
+      `<polygon class="g-cone" points="214,75 158,24 158,126"/>
+       <rect class="g-room" x="20" y="30" width="136" height="90" rx="2"/>
+       <text class="g-lbl" x="88" y="79" text-anchor="middle">HALAMAN</text>
+       <text class="g-lbl g-small" x="88" y="134" text-anchor="middle">sisi depan</text>
+       <circle class="g-cam" cx="218" cy="75" r="7"/><text class="g-lbl g-you" x="218" y="98" text-anchor="middle">ANDA</text>`),
+    hkiri: svgWrap(
+      `<polygon class="g-cone" points="26,75 82,24 82,126"/>
+       <rect class="g-room" x="84" y="30" width="136" height="90" rx="2"/>
+       <text class="g-lbl" x="152" y="79" text-anchor="middle">HALAMAN</text>
+       <text class="g-lbl g-small" x="152" y="134" text-anchor="middle">sisi depan</text>
+       <circle class="g-cam" cx="22" cy="75" r="7"/><text class="g-lbl g-you" x="22" y="98" text-anchor="middle">ANDA</text>`),
     sampingkiri: svgWrap(
       `<polygon class="g-cone" points="26,75 82,24 82,126"/>
        <rect class="g-bld" x="84" y="40" width="136" height="70" rx="2"/>
@@ -112,6 +124,20 @@
         "Berdiri di ujung bangunan (kiri atau kanan).",
         "Dinding samping terlihat dari ujung ke ujung, beserta atap dan pondasi.",
         "Ambil sisi yang kerusakannya paling terlihat.",
+      ],
+    },
+    hkanan: {
+      tips: [
+        "Dilihat dari depan halaman, pindah ke sisi KANAN.",
+        "Mundur sampai seluruh halaman dari ujung ke ujung masuk bingkai.",
+        "Tampilkan pekerjaan yang ada di sisi ini (paving, saluran, pagar, taman).",
+      ],
+    },
+    hkiri: {
+      tips: [
+        "Dilihat dari depan halaman, pindah ke sisi KIRI.",
+        "Mundur sampai seluruh halaman dari ujung ke ujung masuk bingkai.",
+        "Tampilkan pekerjaan yang ada di sisi ini (paving, saluran, pagar, taman).",
       ],
     },
     sampingkiri: {

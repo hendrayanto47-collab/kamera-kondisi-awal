@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.41.0 · 15 Des 2026";
+const APP_VERSION = "2.42.0 · 15 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -27,10 +27,18 @@ const PROG_OLD = [
   { k: "sampingkiri",  l: "Tampak Samping Kiri (lama)" },
   { k: "sampingkanan", l: "Tampak Samping Kanan (lama)" },
 ].map(a => ({ ...a, d: "Ambil ulang sebagai serong 45°", extra: true, legacy: true }));
-const PROG_ALL = [...PROG_ANGLES, PROG_ROOM, ...PROG_OLD];
-const ALL_ANGLES = [...ANGLES, PROG_OLD[1], PROG_OLD[2], EXTRA, LEGACY];
+/* Halaman / Penataan lingkungan: 4 foto wajib dari 4 sisi halaman (semua tahap, termasuk 0%) */
+const HAL_ANGLES = [
+  { k: "depan",    l: "Tampak Depan",    d: "Halaman dilihat dari sisi depan" },
+  { k: "hkanan",   l: "Tampak Kanan",    d: "Halaman dilihat dari sisi kanan" },
+  { k: "hkiri",    l: "Tampak Kiri",     d: "Halaman dilihat dari sisi kiri" },
+  { k: "belakang", l: "Tampak Belakang", d: "Halaman dilihat dari sisi belakang" },
+];
+const PROG_ALL = [...PROG_ANGLES, PROG_ROOM, ...PROG_OLD, HAL_ANGLES[1], HAL_ANGLES[2]];
+const ALL_ANGLES = [...ANGLES, PROG_OLD[1], PROG_OLD[2], HAL_ANGLES[1], HAL_ANGLES[2], EXTRA, LEGACY];
 // Foto wajib sebuah ruang pada tahap tertentu
 function reqAngles(p, st) {
+  if (!hasRoom(p)) return HAL_ANGLES;
   return st ? PROG_ANGLES : ANGLES;
 }
 const reqCount = (p, st) => reqAngles(p, st).filter(a => photos.has(KEY(p.id, a.k, st))).length;
@@ -87,6 +95,11 @@ const angleOf = (k, st) => (st ? PROG_ALL.find(a => a.k === k) : null) || ALL_AN
 const hasRoom = p => p.grup !== "Lingkungan";
 const ref0Key = (pid, ak) => KEY(pid, ak, 0); // acuan foto 0% untuk sudut progres
 function slotsFor(p, st) {
+  if (!hasRoom(p)) { // halaman: 4 sisi + foto sudut lama yang terlanjur diambil tetap tampil
+    const s = HAL_ANGLES.slice();
+    for (const a of [...ANGLES, EXTRA, LEGACY, ...PROG_OLD]) if (!s.some(x => x.k === a.k) && photos.has(KEY(p.id, a.k, st))) s.push({ ...a, l: a.l.replace(/ \((versi )?lama\)$/, "") + " (lama)", extra: true, legacy: true });
+    return s;
+  }
   if (st) { // progres: 4 wajib + dalam ruangan (tambahan) + foto lama yang terlanjur diambil tetap tampil
     const s = reqAngles(p, st).slice();
     if (hasRoom(p) || photos.has(KEY(p.id, "ruang", st))) s.push(PROG_ROOM);
@@ -106,6 +119,8 @@ const SVG = {
   samping: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 16h44l-6-10H14z"/><rect x="12" y="16" width="36" height="24"/><rect x="18" y="22" width="8" height="7"/><rect x="34" y="22" width="8" height="7"/></svg>',
   sampingkiri: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 16h40l-6-10H20z"/><rect x="18" y="16" width="32" height="24"/><rect x="23" y="22" width="7" height="7"/><rect x="37" y="22" width="7" height="7"/><path d="M11 28H2m4-4-4 4 4 4"/></svg>',
   sampingkanan: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 16h40l-6-10H12z"/><rect x="10" y="16" width="32" height="24"/><rect x="16" y="22" width="7" height="7"/><rect x="30" y="22" width="7" height="7"/><path d="M49 28h9m-4-4 4 4-4 4"/></svg>',
+  hkanan: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="10" width="36" height="26" rx="2" stroke-dasharray="4 3"/><path d="M12 30l6-8 5 5 6-9 7 12"/><path d="M49 23h9m-4-4 4 4-4 4"/></svg>',
+  hkiri: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><rect x="18" y="10" width="36" height="26" rx="2" stroke-dasharray="4 3"/><path d="M24 30l6-8 5 5 6-9 7 12"/><path d="M11 23H2m4-4-4 4 4 4"/></svg>',
   ruang: '<svg viewBox="0 0 60 44" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4l12 10h20L52 4M8 40l12-10h20l12 10"/><rect x="20" y="14" width="20" height="16"/></svg>',
 };
 const GROUPS = ["Ruang kelas", "Ruang administrasi", "Lingkungan", "Lainnya"];
@@ -1029,6 +1044,8 @@ function openCamera(k, cap) {
     ruang: "Dari pojok ruangan, arahkan diagonal: lantai, dinding, plafon.",
     samping: "Seluruh dinding samping dari ujung ke ujung, beserta atap, masuk bingkai.",
     sampingkiri: "Berdiri di sisi KIRI bangunan (dilihat dari depan). Seluruh dinding kiri dan atap masuk bingkai.",
+    hkanan: "Berdiri di sisi KANAN halaman (dilihat dari depan). Seluruh halaman masuk bingkai.",
+    hkiri: "Berdiri di sisi KIRI halaman (dilihat dari depan). Seluruh halaman masuk bingkai.",
     sampingkanan: "Berdiri di sisi KANAN bangunan (dilihat dari depan). Seluruh dinding kanan dan atap masuk bingkai.",
   };
   KKACam.open({
@@ -1241,10 +1258,10 @@ const RV_SHOTS = {
         : "Dari pojok kanan ruang, arahkan serong 45° ke pojok kiri seberang. Lantai, dinding, plafon masuk bingkai. Geser pelan.") })),
   ],
   lingkungan: [
-    { id: "akses", s: "Akses", t: "Gerbang/akses masuk", fig: "depan", d: "Berdiri di gerbang atau jalan masuk sekolah. Rekam ke arah area pekerjaan, geser pelan." },
-    { id: "halaman", s: "Halaman", t: "Halaman menyeluruh", fig: "serongkanan", d: "Dari titik yang tinggi/lapang, rekam seluruh halaman. Geser pelan kiri ke kanan." },
-    { id: "titik", s: "Titik kerja", t: "Titik pekerjaan utama", fig: "samping", d: "Rekam lokasi pekerjaan utama (pagar, saluran, jalan, lapangan) dari jarak sedang." },
-    { id: "detail", s: "Detail", t: "Detail pekerjaan", fig: "samping", d: "Dekati detail kondisi/hasil pekerjaan. Tahan stabil." },
+    { id: "h-depan", s: "Depan", t: "Halaman tampak depan", fig: "depan", d: "Berdiri di sisi depan halaman. Seluruh halaman masuk bingkai, geser pelan kiri ke kanan." },
+    { id: "h-kanan", s: "Kanan", t: "Halaman tampak kanan", fig: "hkanan", d: "Pindah ke sisi kanan halaman (dilihat dari depan). Rekam seluruh halaman, geser pelan." },
+    { id: "h-kiri", s: "Kiri", t: "Halaman tampak kiri", fig: "hkiri", d: "Pindah ke sisi kiri halaman (dilihat dari depan). Rekam seluruh halaman, geser pelan." },
+    { id: "h-belakang", s: "Belakang", t: "Halaman tampak belakang", fig: "belakang", d: "Pindah ke sisi belakang halaman. Rekam seluruh halaman, geser pelan." },
   ],
 };
 // video dari versi sebelumnya (serong / dalam / detail) tetap dikenali, tapi tidak dihitung wajib
@@ -1252,6 +1269,9 @@ const RV_OLD = [
   { id: "serong", s: "Serong (lama)", t: "Tampak serong/samping (lama)" },
   { id: "dalam", s: "Dalam (lama)", t: "Dalam ruangan (lama)" },
   { id: "detail", s: "Detail (lama)", t: "Detail pekerjaan (lama)" },
+  { id: "akses", s: "Akses (lama)", t: "Gerbang/akses masuk (lama)" },
+  { id: "halaman", s: "Halaman (lama)", t: "Halaman menyeluruh (lama)" },
+  { id: "titik", s: "Titik kerja (lama)", t: "Titik pekerjaan utama (lama)" },
 ];
 /* Beberapa ruang bisa satu gedung (menyatu): video 4 sudut GEDUNG cukup direkam sekali, di ruang induk. */
 const isLing = p => /lingkungan/i.test(p.grup + " " + p.nama);
@@ -1269,7 +1289,7 @@ function nextShot(p, st) {
 let rvStage = null;
 try { const x = localStorage.getItem("kka-rvstage"); if (x != null) rvStage = +x; } catch (e) {}
 const rvSt = () => (rvStage != null && (STAGES.includes(rvStage) || isDS(rvStage)) ? rvStage : fMode === "date" ? dsOf(Date.now()) : STAGES.includes(view) ? view : 0);
-const SHOT_ORDER = ["depan", "g-kanan", "g-kiri", "g-belakang", "r-depan", "r-kanan", "r-kiri", "r-belakang", "akses", "serong", "halaman", "dalam", "titik", "detail"];
+const SHOT_ORDER = ["depan", "g-kanan", "g-kiri", "g-belakang", "r-depan", "r-kanan", "r-kiri", "r-belakang", "h-depan", "h-kanan", "h-kiri", "h-belakang", "akses", "serong", "halaman", "dalam", "titik", "detail"];
 const shotRank = v => { const i = SHOT_ORDER.indexOf(v.shot); return i < 0 ? 99 : i; };
 const roomClips = (pid, st) => [...videos.entries()].filter(([, v]) => v.room === pid && v.st === st)
   .sort((a, b) => shotRank(a[1]) - shotRank(b[1]) || a[1].t - b[1].t);
@@ -1793,7 +1813,7 @@ $("mkVidNone").addEventListener("click", () => { freeVids().forEach(([k, v]) => 
 /* Deteksi otomatis sebelum / proses / sesudah satu ruangan dari semua fotonya (tahap persen & tanggal):
    SEBELUM = foto 0% (atau kelompok paling awal), SESUDAH = foto 100% (atau kelompok paling akhir),
    PROSES = kelompok di antaranya (1 foto per kelompok, utamakan tampak depan, maks. 6). */
-const BA_FIRST = ["depan", "serongkanan", "sampingkanan", "samping", "sampingkiri", "serongkiri", "belakang", "ruang", "dalam"];
+const BA_FIRST = ["depan", "serongkanan", "hkanan", "hkiri", "sampingkanan", "samping", "sampingkiri", "serongkiri", "belakang", "ruang", "dalam"];
 const baSide = ak => (/serong|samping/.test(ak) ? "samping" : ak === "ruang" || ak === "dalam" ? "dalam" : ak); // sudut 0% ↔ sudut progres
 function baRoom(pid) {
   const ks = [...photos.keys()].filter(k => !k.startsWith("#") && parseKey(k).pid === pid && photos.get(k) && !photos.get(k).bad);
@@ -1989,7 +2009,7 @@ function upDefaults() {
 }
 const upKetV = () => $("upKet").value.trim().replace(/\s+/g, " ");
 const upExisting = (ket, pid, ak) => kegKeys().find(k => { const ph = photos.get(k); return ph.room === pid && ph.ak === ak && kegFolder(ph) === clean(ket || "Tanpa judul"); });
-function upTarget() { const p = paket.find(x => x.id === $("upRoom").value); return { p, angles: [...PROG_ANGLES, PROG_ROOM] }; }
+function upTarget() { const p = paket.find(x => x.id === $("upRoom").value); return { p, angles: p && !hasRoom(p) ? HAL_ANGLES : [...PROG_ANGLES, PROG_ROOM] }; }
 const upManualT = () => { const [y, m, d] = ($("upDate").value || "").split("-").map(Number), [hh, mm] = ($("upTime").value || "").split(":").map(Number);
   return y && m && d ? new Date(y, m - 1, d, hh || 0, mm || 0).getTime() : null; };
 function upTimeFor(sel) { // { t, manual }
