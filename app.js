@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.43.0 · 15 Des 2026";
+const APP_VERSION = "2.43.1 · 19 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -256,9 +256,15 @@ for (const [id, k] of Object.entries(fmap)) {
   $(id).addEventListener("input", e => {
     profil[k] = e.target.value; if (k === "alamat") profil.alamatAuto = false; saveState();
     if (k === "nama" || k === "npsn") renderHeader();
+    if (k === "npsn") npsnWarn();
     if (k === "wil" || k === "alamat") renderKoorWarn();
   });
 }
+// NPSN = kunci data di Drive: beda satu angka saja, foto dari HP lain tidak akan terbaca
+function npsnWarn() { const v = String(profil.npsn || "").trim(), bad = v && !/^\d{8}$/.test(v);
+  $("pNpsnWarn").hidden = !bad;
+  $("pNpsnWarn").textContent = bad ? `NPSN "${v}" tidak 8 angka. Periksa lagi: NPSN harus sama persis di semua HP/komputer, kalau tidak foto dari HP lain tidak akan muncul.` : ""; }
+npsnWarn();
 $("aGrup").innerHTML = GROUPS.map(g => `<option>${g}</option>`).join("");
 $("pGaya").value = profil.gaya || "lengkap";
 $("pPeta").value = profil.peta || "satelit";
