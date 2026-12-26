@@ -2,7 +2,7 @@
    Semua data (identitas, daftar paket, foto) disimpan di HP itu sendiri:
    identitas & paket di localStorage, foto di IndexedDB. */
 
-const APP_VERSION = "2.44.0 · 26 Des 2026";
+const APP_VERSION = "2.45.0 · 26 Des 2026";
 
 // ---------- Data dasar ----------
 /* 4 foto WAJIB bangunan, sesuai "Form Unggah Dokumentasi 0%" (contoh foto Bangunan):
@@ -1659,7 +1659,7 @@ function renderVid() {
     ["rv:all", "Gabungan video ruangan – semua tahap (0% → 100%)"], ...rvSts.map(st => ["rv:" + st, `Gabungan video ruangan – ${stageName(st)}`]),
     ...rvDays.map(st => ["rv:" + st, `Gabungan video ruangan – ${dayName(st)}`])];
   const phOpts = [["ba", "Sebelum – proses – sesudah per ruangan (before–after)"], ["keg", "Foto kegiatan (pilih judul, bisa diselingi video)"], ["cmp", "Foto: perbandingan semua tahap per ruang (0% → 100%)"], ...STAGES.map(st => [String(st), `Foto ${stageName(st)}`])];
-  sel.innerHTML = `<optgroup label="Satu video utuh dari rekaman">${rvOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`
+  sel.innerHTML = `<option value="own">✋ Susun sendiri: pilih & urutkan foto/video</option><optgroup label="Satu video utuh dari rekaman">${rvOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`
     + `<optgroup label="Dari foto">${phOpts.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</optgroup>`;
   if (!prev && rvSts.length) sel.value = "rv:all";
   if (prev) sel.value = prev;
@@ -1862,6 +1862,19 @@ function reportScenes(scope, sec) {
           label: `${p.nama}${sh ? " · " + sh.t : ""}` });
       });
     }
+  } else if (scope === "own") { // susunan sendiri
+    const polos = $("mkVer").value === "polos", clipSec = $("mkClip").value, list = own.filter(ownValid), titles = $("ownTitles").checked;
+    head("DOKUMENTASI REVITALISASI SD 2026", $("mkTitle").value.trim() || school, [idLine().replace(school + "  ·  ", "")]);
+    let lastRoom = null;
+    for (const k of list) {
+      const inf = ownInfo(k);
+      if (titles && inf.room && inf.room !== lastRoom) { const p = paket.find(x => x.nama === inf.room); head(p ? p.grup.toUpperCase() : "RUANGAN", inf.room, [], 2); }
+      lastRoom = inf.room || lastRoom;
+      const badge = inf.keg ? "KEGIATAN" : inf.st === null || inf.st === undefined ? "" : stBadge(inf.st), color = inf.st === 0 ? "#f0a050" : inf.st === 100 ? "#4cc27e" : "#f2b705";
+      if (inf.vid) { const v = inf.vid, d = Math.max(1, v.dur || RV_MAX_SEC), sec = clipSec === "full" ? d : Math.min(d, +clipSec);
+        sc.push({ type: "clip", blob: (polos && v.plain) || v.blob, sec, start: clipSec === "full" ? 0 : Math.min(1, Math.max(0, d - sec)), badge, badgeColor: color, label: inf.label }); }
+      else sc.push({ type: "photo", blob: polos && inf.ph.orig && !inf.ph.raw ? inf.ph.orig : inf.ph.blob, badge, badgeColor: color, label: inf.label, sec });
+    }
   } else if (scope === "vb") { // gabungan video bebas & video dari galeri, urut waktu
     const clipSec = $("mkClip").value, list = mixKeys();
     head("DOKUMENTASI REVITALISASI SD 2026", $("mkTitle").value.trim() || school, [idLine().replace(school + "  ·  ", ""), `${list.length} video`]);
@@ -1925,12 +1938,14 @@ function reportScenes(scope, sec) {
 function updateEstimate() {
   const sc = reportScenes($("mkScope").value || "cmp", +$("mkSec").value);
   const scp = $("mkScope").value || "", keg = scp === "keg", kv = keg && $("mkKegVid").checked;
-  const clip = /^(rv|vb)/.test(scp);
-  $("mkSecWrap").hidden = clip; $("mkClipWrap").hidden = !clip && !kv; $("mkVerWrap").hidden = !clip && !keg && scp !== "ba";
-  $("mkTitleWrap").hidden = scp !== "vb" && !keg; $("mkKegWrap").hidden = !keg; $("mkVidWrap").hidden = scp !== "vb" && !kv;
+  const clip = /^(rv|vb)/.test(scp), own = scp === "own";
+  $("mkSecWrap").hidden = clip; $("mkClipWrap").hidden = !clip && !kv && !own; $("mkVerWrap").hidden = !clip && !keg && scp !== "ba" && !own;
+  $("mkOwnWrap").hidden = !own; if (own) renderOwn();
+  $("mkTitleWrap").hidden = scp !== "vb" && !keg && !own; $("mkKegWrap").hidden = !keg; $("mkVidWrap").hidden = scp !== "vb" && !kv;
   renderLogo();
   const n = sc.filter(s => s.type === "clip" || s.type === "photo").length, dur = sc.reduce((a, s) => a + s.sec, 0);
-  $("mkEst").textContent = n ? `${keg ? `${sc.filter(s => s.type === "photo").length} foto${kv ? ` + ${sc.filter(s => s.type === "clip").length} video` : ""}` : `${n} ${clip ? "video" : "foto"}`} · durasi video ±${fmtDur(dur)}. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.`
+  $("mkEst").textContent = own ? (n ? `${sc.filter(s => s.type === "photo").length} foto + ${sc.filter(s => s.type === "clip").length} video · durasi video ±${fmtDur(dur)}. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.` : "Pilih ruangan di bawah, lalu ketuk foto/video sesuai urutan.")
+    : n ? `${keg ? `${sc.filter(s => s.type === "photo").length} foto${kv ? ` + ${sc.filter(s => s.type === "clip").length} video` : ""}` : `${n} ${clip ? "video" : "foto"}`} · durasi video ±${fmtDur(dur)}. Pembuatan butuh waktu sama dengan durasinya; biarkan layar menyala.`
     : keg ? "Centang minimal satu judul kegiatan."
     : $("mkScope").value === "vb" ? "Belum ada video yang dicentang \"Masuk video gabungan\" di daftar Video tersimpan."
     : clip ? "Belum ada video ruangan untuk pilihan ini. Rekam dulu di kartu Video per ruangan." : "Belum ada foto untuk pilihan ini.";
@@ -2340,6 +2355,65 @@ $("vidMixBtn").addEventListener("click", vidToMix);
 $("vidMixBtn2").addEventListener("click", vidToMix);
 $("mkFmt").addEventListener("change", () => { try { localStorage.setItem("kka-mkfmt", $("mkFmt").value); } catch (e) {} });
 $("mkScope").addEventListener("change", () => { if ($("mkScope").value === "vb") $("mkClip").value = "full"; updateEstimate(); });
+
+/* ---------- Susun sendiri: pilih foto & video dari ruangan mana saja / tahap mana saja, urutan bebas ---------- */
+let own = []; try { own = JSON.parse(localStorage.getItem("kka-own") || "[]"); } catch (e) {}
+let ownRoom = "";
+const saveOwn = () => { try { localStorage.setItem("kka-own", JSON.stringify(own)); } catch (e) {} };
+const ownValid = k => (k.startsWith("#vid|") ? videos.has(k) : photos.has(k));
+const ownStOf = k => { if (k.startsWith("#vid|")) { const v = videos.get(k); return v && v.room ? v.st : null; } const q = parseKey(k); return q.keg ? null : q.st; };
+const ownStLbl = st => (st === null || st === undefined ? "" : isDS(st) ? dsShort(st) : pn(st) + "%");
+function ownInfo(k) { // { room, label, badge, color, thumb, vid }
+  if (k.startsWith("#vid|")) { const v = videos.get(k), p = v.room && paket.find(x => x.id === v.room), sh = p && shotOf(p, v);
+    return { room: p ? p.nama : "", label: p ? `${p.nama}${sh ? " · " + sh.t : ""}` : v.title || "Video", st: v.room ? v.st : null, vid: v }; }
+  const ph = photos.get(k), q = parseKey(k);
+  if (q.keg) return { room: "", label: ph.cap || "Kegiatan", st: null, ph, keg: true };
+  const p = paket.find(x => x.id === q.pid);
+  return { room: p ? p.nama : "", label: `${p ? p.nama : ""} · ${(angleOf(q.ak, q.st) || {}).l || q.ak}`, st: q.st, ph };
+}
+function ownItemsFor(room) { // semua foto & video satu ruangan (atau kegiatan / video lain), urut tahap lalu sudut
+  if (room === "#keg") return kegKeys().sort((a, b) => photos.get(a).t - photos.get(b).t);
+  if (room === "#vid") return freeVids().map(([k]) => k);
+  const ord = st => (isDS(st) ? (dsDate(st) || 0) : st === 0 ? -1 : 0), ks = [];
+  for (const [k] of photos) { const q = parseKey(k); if (!q.keg && q.pid === room) ks.push(k); }
+  for (const [k, v] of videos) if (v.room === room) ks.push(k);
+  const stOf = ownStOf, akIx = k => { const ak = k.startsWith("#vid|") ? "~" : parseKey(k).ak, i = BA_FIRST.indexOf(ak); return i < 0 ? 50 : i; };
+  return ks.sort((a, b) => { const sa = stOf(a), sb = stOf(b);
+    const ka = isDS(sa) ? 1e15 + dsDate(sa) : sa, kb = isDS(sb) ? 1e15 + dsDate(sb) : sb; return ka - kb || akIx(a) - akIx(b); });
+}
+function renderOwn() {
+  own = own.filter(ownValid);
+  const rooms = [...paket.filter(p => ownItemsFor(p.id).length).map(p => [p.id, p.nama]), ...(kegKeys().length ? [["#keg", "Foto kegiatan"]] : []), ...(freeVids().length ? [["#vid", "Video lainnya (galeri/rekaman bebas)"]] : [])];
+  if (!rooms.some(([id]) => id === ownRoom)) ownRoom = rooms.length ? rooms[0][0] : "";
+  $("ownRoom").innerHTML = rooms.map(([id, l]) => `<option value="${esc(id)}"${id === ownRoom ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const th = (k, n) => { const i = ownInfo(k), u = i.vid ? i.vid.url : i.ph.url;
+    return `<button type="button" class="owth${n ? " on" : ""}" data-own="${esc(k)}" aria-pressed="${!!n}" aria-label="${esc(i.label)}">
+      ${i.vid ? (u ? `<video src="${u}#t=0.5" muted playsinline preload="metadata"></video>` : `<span class="cl">☁</span>`) + `<span class="vt">▶</span>` : `<img src="${u}" alt="" loading="lazy">`}
+      ${n ? `<span class="no">${n}</span>` : ""}<small>${esc(ownStLbl(i.st) || (i.keg ? i.label : i.vid ? i.vid.title || "Video" : ""))}</small></button>`; };
+  // pemilih: dikelompokkan per tahap
+  const items = ownRoom ? ownItemsFor(ownRoom) : [], groups = [];
+  for (const k of items) { const st = ownStOf(k), g = groups[groups.length - 1]; if (g && g.st === st) g.ks.push(k); else groups.push({ st, ks: [k] }); }
+  $("ownPick").innerHTML = groups.map(g => `${g.st !== null ? `<p class="owg">${esc(g.st === 0 ? "0% · kondisi awal" : isDS(g.st) ? dsLong(g.st) : stageName(g.st))}</p>` : ""}<div class="owgrid">${g.ks.map(k => th(k, own.indexOf(k) + 1)).join("")}</div>`).join("")
+    || `<p class="hint">Belum ada foto atau video.</p>`;
+  $("ownList").innerHTML = own.map((k, i) => { const inf = ownInfo(k);
+    return `<li><span class="no">${i + 1}</span><span class="t"><b>${esc(inf.label)}</b><small>${inf.vid ? "Video" : "Foto"}${ownStLbl(inf.st) ? " · " + esc(ownStLbl(inf.st)) : ""}</small></span>
+      <span class="mv"><button type="button" data-ownup="${i}" ${i ? "" : "disabled"} aria-label="Naikkan">▲</button><button type="button" data-owndn="${i}" ${i < own.length - 1 ? "" : "disabled"} aria-label="Turunkan">▼</button><button type="button" data-ownx="${i}" aria-label="Hapus dari urutan">✕</button></span></li>`; }).join("")
+    || `<li class="sep">Urutan masih kosong. Ketuk foto/video di bawah: yang diketuk pertama jadi nomor 1.</li>`;
+  $("ownCount").textContent = own.length ? `${own.length} dipilih` : "";
+}
+$("ownRoom").addEventListener("change", e => { ownRoom = e.target.value; renderOwn(); });
+$("ownPick").addEventListener("click", e => { const b = e.target.closest("[data-own]"); if (!b) return;
+  const k = b.dataset.own, i = own.indexOf(k); if (i >= 0) own.splice(i, 1); else own.push(k); saveOwn(); updateEstimate(); });
+$("ownList").addEventListener("click", e => { const u = e.target.closest("[data-ownup]"), d = e.target.closest("[data-owndn]"), x = e.target.closest("[data-ownx]");
+  if (u) { const i = +u.dataset.ownup; [own[i - 1], own[i]] = [own[i], own[i - 1]]; }
+  else if (d) { const i = +d.dataset.owndn; [own[i + 1], own[i]] = [own[i], own[i + 1]]; }
+  else if (x) own.splice(+x.dataset.ownx, 1); else return;
+  saveOwn(); updateEstimate(); });
+$("ownAllRoom").addEventListener("click", () => { ownItemsFor(ownRoom).forEach(k => { if (!own.includes(k)) own.push(k); }); saveOwn(); updateEstimate(); });
+$("ownClear").addEventListener("click", e => { const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Yakin? Ketuk lagi"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Kosongkan urutan"; }, 3500); return; }
+  delete b.dataset.armed; b.textContent = "Kosongkan urutan"; own = []; saveOwn(); updateEstimate(); });
+["ownTitles"].forEach(id => $(id).addEventListener("change", updateEstimate));
 $("mkTitle").addEventListener("input", () => {});
 $("mkSec").addEventListener("change", updateEstimate);
 $("mkClip").addEventListener("change", updateEstimate);
@@ -2355,11 +2429,13 @@ $("mkBtn").addEventListener("click", async () => {
     const need = [...videos.entries()].filter(([, v]) => v.room && sts.includes(v.st) && !v.skip).map(([k]) => k);
     if (!(await fetchVids(need, "Video ruangan siap. Membuat video utuh…"))) return;
   }
+  if (scope0 === "own" && !(await fetchVids(own.filter(k => k.startsWith("#vid|") && videos.has(k)), "Video siap. Membuat video…"))) return;
   if ((scope0 === "vb" || (scope0 === "keg" && $("mkKegVid").checked)) && !(await fetchVids(mixKeys(), "Video siap. Membuat video gabungan…"))) return;
   const scope = $("mkScope").value, sc = reportScenes(scope, +$("mkSec").value);
   const label = scope === "rv:all" ? "Video utuh – perjalanan 0% → 100% (medsos)" : scope.startsWith("rv:0~") ? `Video utuh – 0% → ${isDS(rvScopeSts(scope)[1]) ? dsLong(rvScopeSts(scope)[1]) : stageName(rvScopeSts(scope)[1])}`
     : scope.startsWith("rv:") && isDS(+scope.split(":")[1]) ? `Video utuh – ruangan ${dsLong(+scope.split(":")[1])}` : scope.startsWith("rv:") ? `Video utuh – ruangan ${stageName(+scope.split(":")[1]).toLowerCase()} (medsos)`
     : scope === "vb" ? `Video gabungan – ${$("mkTitle").value.trim() || "video pilihan"}`
+    : scope === "own" ? `Video susunan sendiri${$("mkTitle").value.trim() ? " – " + $("mkTitle").value.trim() : ""}`
     : scope === "ba" ? "Video sebelum & sesudah (before–after)"
     : scope === "cmp" ? "Video laporan – perbandingan 0% → 100%" : scope === "keg" ? `Video gabungan – kegiatan${$("mkTitle").value.trim() ? " – " + $("mkTitle").value.trim() : ""}` : `Video laporan – ${stageName(+scope).toLowerCase()}`;
   const portrait = $("mkFmt").value === "port";

@@ -154,6 +154,16 @@
         <label class="chk" style="margin:0"><input type="checkbox" id="mkLogo" checked> <b>Pembuka: animasi logo sekolah + efek suara</b></label>
         <small id="mkLogoHint"></small>
         <div class="acts"><button class="btn" type="button" data-logopick>Pilih logo</button></div></div></div>
+      <div id="mkOwnWrap" hidden>
+        <p class="hint" style="margin:6px 0 2px"><b>Susun sendiri:</b> pilih ruangan, lalu ketuk foto/video sesuai urutan. Yang diketuk pertama jadi <b>nomor 1</b>. Ketuk lagi untuk melepas. Ganti ruangan untuk melanjutkan (mis. Kelas 1 lalu Kelas 2).</p>
+        <h3 class="owh">Urutan video <small id="ownCount"></small></h3>
+        <ol class="mkvid ownlist" id="ownList"></ol>
+        <div class="mkvidbar"><button class="btn ghost" type="button" id="ownClear">Kosongkan urutan</button></div>
+        <label class="chk"><input type="checkbox" id="ownTitles" checked> Tampilkan judul ruangan setiap kali ganti ruangan</label>
+        <label class="f">Ambil dari<select id="ownRoom"></select></label>
+        <div class="mkvidbar"><button class="btn" type="button" id="ownAllRoom">Tambahkan semua dari ruangan ini</button></div>
+        <div id="ownPick"></div>
+      </div>
       <div id="mkVidWrap" hidden>
         <p class="hint" style="margin:6px 0 2px"><b>Susun video:</b> ketuk <b>Kosongkan</b>, lalu ketuk video satu per satu sesuai urutan — yang diketuk pertama jadi <b>bagian 1</b>, berikutnya bagian 2, dst. Ketuk lagi untuk melepas, ▲▼ untuk menggeser.</p>
         <div class="mkvidbar"><button class="btn" type="button" id="mkVidNone">Kosongkan</button><button class="btn ghost" type="button" id="mkVidAll">Semua, urut waktu</button></div>
