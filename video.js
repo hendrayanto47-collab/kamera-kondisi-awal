@@ -368,9 +368,11 @@
     if (o.portrait) { W = 720; H = 1280; } else { W = 1280; H = 720; }
     if (!supported()) { o.onError("HP/browser ini belum mendukung pembuatan video."); return; }
     mk = { cancel: false };
-    const cv = $("mkCanvas"); cv.width = W; cv.height = H;
-    const x = cv.getContext("2d");
-    const snap = document.createElement("canvas"); snap.width = W; snap.height = H; const sx = snap.getContext("2d");
+    /* Hasil Full HD (1920×1080 / 1080×1920): semua gambar dibuat di ukuran logis 1280×720, lalu diperbesar 1,5× di kanvas */
+    const SC = 1.5, PW = Math.round(W * SC), PH = Math.round(H * SC);
+    const cv = $("mkCanvas"); cv.width = PW; cv.height = PH;
+    const x = cv.getContext("2d"); x.setTransform(SC, 0, 0, SC, 0, 0); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+    const snap = document.createElement("canvas"); snap.width = PW; snap.height = PH; const sx = snap.getContext("2d");
     $("mk").hidden = false; document.documentElement.classList.add("vf-open");
     keepAwake(true);
     $("mkMsg").textContent = "Menyiapkan foto & video…";
@@ -392,22 +394,63 @@
         s.vid = v;
       })();
       else if (s.type === "logo") s.ready = prepLogo(s);
-      else if (s.type === "compare") s.ready = Promise.all([createImageBitmap(s.blob), createImageBitmap(s.blob2)]).then(([a, b]) => { s.img = a; s.img2 = b; }, () => {});
-      else if (s.blob) s.ready = createImageBitmap(s.blob).then(b => { s.img = b; }, () => {});
+      else if (s.type === "compare") s.ready = Promise.all([sharpBitmap(s.blob), sharpBitmap(s.blob2)]).then(([a, b]) => { s.img = a; s.img2 = b; }, () => {});
+      else if (s.blob) s.ready = sharpBitmap(s.blob).then(b => { s.img = b; }, () => {});
       else s.ready = Promise.resolve();
       return s.ready;
     };
+    /* Foto besar (4000 px) diperkecil SEKALI dengan kualitas tinggi ke ±1,3× ukuran video: lebih tajam (tidak bergerigi)
+       dan lebih ringan daripada memperkecil tiap bingkai. */
+    async function sharpBitmap(blob) {
+      const b = await createImageBitmap(blob), need = Math.max(PW, PH) * 1.3, big = Math.max(b.width, b.height);
+      if (big <= need * 1.15) return b;
+      const k = need / big, w = Math.round(b.width * k), h = Math.round(b.height * k);
+      try { const r = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" }); b.close(); return r; }
+      catch (e) { // browser tanpa resizeQuality: perkecil bertahap di kanvas
+        let src = b, sw = b.width, sh = b.height;
+        while (sw / 2 > w) { const c = document.createElement("canvas"); c.width = sw = Math.round(sw / 2); c.height = sh = Math.round(sh / 2);
+          const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, sw, sh); if (src !== b) src = null; src = c; }
+        const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, w, h);
+        b.close(); return c;
+      }
+    }
     const free = s => {
       if (s.vid) { s.vid.pause(); s.vid.removeAttribute("src"); try { s.vid.load(); } catch (e) {} URL.revokeObjectURL(s.url); s.vid = null; }
       if (s.img && s.img.close) s.img.close(); if (s.img2 && s.img2.close) s.img2.close(); s.img = s.img2 = null; s.ready = null; s.logo = s.shine = null;
     };
-    const FADE = 0.6;
+    /* Transisi bervariasi antaradegan: larut, geser, sapuan, lingkaran, zoom, tirai, kilat.
+       Ke/dari judul selalu larut halus agar tetap tenang. */
+    const TR = ["fade", "slide", "wipe", "circle", "zoom", "blinds", "slideUp", "flash"];
+    const trKind = i => { const a = scenes[i - 1], b = scenes[i]; if (a.type === "title" || a.type === "logo" || b.type === "title") return "fade";
+      let n = 0; for (let k = 1; k < i; k++) if (!(scenes[k - 1].type === "title" || scenes[k - 1].type === "logo" || scenes[k].type === "title")) n++;
+      return TR[n % TR.length]; };
+    const trDur = i => (trKind(i) === "fade" ? 0.7 : 0.9);
+    const eIO = t => { t = Math.min(1, Math.max(0, t)); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+    const cur = document.createElement("canvas"); cur.width = PW; cur.height = PH; const cx2 = cur.getContext("2d");
+    function transition(kind, p) { // snap = bingkai terakhir adegan sebelumnya; adegan baru sudah tergambar di bawahnya
+      const e = eIO(p), old = () => x.drawImage(snap, 0, 0, W, H);
+      x.save();
+      if (kind === "fade") { x.globalAlpha = 1 - e; old(); }
+      else if (kind === "slide" || kind === "slideUp") { // adegan lama terdorong keluar, adegan baru masuk dari sisi
+        const up = kind === "slideUp", d = (up ? H : W) * e;
+        cx2.drawImage(cv, 0, 0); // bingkai adegan baru
+        x.drawImage(cur, 0, 0, PW, PH, up ? 0 : W - d, up ? H - d : 0, W, H);
+        x.translate(up ? 0 : -d, up ? -d : 0); old();
+      }
+      else if (kind === "wipe") { const wx = W * e; x.beginPath(); x.rect(wx, 0, W - wx, H); x.clip(); old();
+        x.restore(); x.save(); const g = x.createLinearGradient(wx - 40, 0, wx + 4, 0); g.addColorStop(0, "rgba(242,183,5,0)"); g.addColorStop(1, "rgba(242,183,5,.9)"); x.fillStyle = g; if (e > 0 && e < 1) x.fillRect(wx - 40, 0, 44, H); }
+      else if (kind === "circle") { const r = Math.hypot(W, H) / 2 * e; x.beginPath(); x.rect(0, 0, W, H); x.arc(W / 2, H / 2, r, 0, Math.PI * 2, true); x.clip("evenodd"); old(); }
+      else if (kind === "zoom") { const z = 1 + 0.35 * e; x.globalAlpha = 1 - e; x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-W / 2, -H / 2); old(); }
+      else if (kind === "blinds") { const n = 8, bh = H / n; x.beginPath(); for (let k = 0; k < n; k++) x.rect(0, k * bh + bh * e, W, bh * (1 - e)); x.clip(); old(); }
+      else if (kind === "flash") { if (e < 0.5) { old(); } x.restore(); x.save(); x.fillStyle = `rgba(255,255,255,${0.85 * (1 - Math.abs(e - 0.5) * 2)})`; x.fillRect(0, 0, W, H); }
+      x.restore();
+    }
     const total = scenes.reduce((a, s) => a + s.sec, 0);
     const mime = pickMime();
     const cs = cv.captureStream(FPS);
     if (dest) dest.stream.getAudioTracks().forEach(t => cs.addTrack(t));
     let r;
-    try { r = new MediaRecorder(cs, mime ? { mimeType: mime, videoBitsPerSecond: o.portrait ? 3500000 : 4000000 } : {}); } catch (e) { r = new MediaRecorder(cs); }
+    try { r = new MediaRecorder(cs, mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : {}); } catch (e) { r = new MediaRecorder(cs); }
     const chunks = [];
     r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise(res => (r.onstop = res));
@@ -422,9 +465,11 @@
     const ease = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
     function rrect(px, py, w, h, rad) { x.beginPath(); if (x.roundRect) x.roundRect(px, py, w, h, rad); else x.rect(px, py, w, h); x.fill(); }
     // Isi berbeda rasio (foto mendatar di video tegak, video tegak di video mendatar): latar buram + gambar utuh di tengah
+    /* Foto/video ditampilkan UTUH (stamp dan tepi tidak terpotong); sisa ruang diisi latar buram dari gambar itu sendiri.
+       Hanya bila rasionya hampir sama (selisih ≤ 8%) gambar dipenuhkan ke layar. */
     function fitDraw(src, sw, sh, zoom, panX, panY) {
       const cover = Math.max(W / sw, H / sh), contain = Math.min(W / sw, H / sh);
-      if (contain / cover > 0.7) {
+      if (contain / cover > 0.92) {
         const sc = cover * zoom, dw = sw * sc, dh = sh * sc;
         x.drawImage(src, (W - dw) / 2 + (dw - W) / 2 * (panX || 0), (H - dh) / 2 + (dh - H) / 2 * (panY || 0), dw, dh); return;
       }
@@ -432,7 +477,9 @@
       const bc = cover * 1.15; x.drawImage(src, (W - sw * bc) / 2, (H - sh * bc) / 2, sw * bc, sh * bc);
       x.restore(); x.filter = "none";
       if (!("filter" in x)) { x.fillStyle = "rgba(0,0,0,.5)"; x.fillRect(0, 0, W, H); }
-      const sc = contain * zoom; x.drawImage(src, (W - sw * sc) / 2, (H - sh * sc) / 2, sw * sc, sh * sc);
+      const sc = contain * Math.min(zoom, 1.06), dw = sw * sc, dh = sh * sc, ox = (W - dw) / 2 + (panX || 0) * Math.min(24, (W - dw) / 2);
+      x.save(); x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = 30; x.fillStyle = "#000"; x.fillRect(ox, (H - dh) / 2, dw, dh); x.restore();
+      x.drawImage(src, ox, (H - dh) / 2, dw, dh);
     }
     /* ---------- Pembuka logo sekolah: kepingan logo berkumpul, hentakan cahaya, cincin berputar, kilau, nama sekolah ---------- */
     async function prepLogo(s) {
@@ -635,9 +682,11 @@
         const zoom = dir % 2 ? 1.08 - 0.06 * p : 1.02 + 0.06 * p, pan = (dir < 2 ? -1 : 1) * (p - 0.5) * 0.6;
         fitDraw(s.img, s.img.width, s.img.height, zoom, pan, 0);
       }
-      // gradasi bawah agar keterangan terbaca
-      const gb = x.createLinearGradient(0, H * 0.62, 0, H); gb.addColorStop(0, "rgba(0,0,0,0)"); gb.addColorStop(1, "rgba(0,0,0,.65)");
-      x.fillStyle = gb; x.fillRect(0, H * 0.62, W, H * 0.38);
+      // Foto: keterangan di ATAS agar stamp foto (di bagian bawah) tetap terbaca. Video: keterangan di bawah.
+      const topLbl = s.type !== "clip";
+      const gb = topLbl ? x.createLinearGradient(0, 0, 0, H * 0.34) : x.createLinearGradient(0, H * 0.62, 0, H);
+      gb.addColorStop(topLbl ? 1 : 0, "rgba(0,0,0,0)"); gb.addColorStop(topLbl ? 0 : 1, "rgba(0,0,0,.6)");
+      x.fillStyle = gb; if (topLbl) x.fillRect(0, 0, W, H * 0.34); else x.fillRect(0, H * 0.62, W, H * 0.38);
       let a = ease((t - 0.25) / 0.6);
       if (s.type === "clip" && s.sec > 6) a *= 1 - ease((t - 4) / 0.6); // video panjang: keterangan hilang setelah 4 detik
       if (s.badge) {
@@ -649,7 +698,7 @@
         const parts = String(s.label).split(" · "), date = /^\d{4}-\d{2}-\d{2}$/.test(parts[parts.length - 1]) ? parts.pop() : "";
         x.font = `700 ${P ? 30 : 30}px Arial, sans-serif`; const ls = wrap(parts.join(" · "), W - 120);
         const lh = 38, boxH = ls.length * lh + (date ? 32 : 0);
-        let y = H - (P ? 150 : 60) - boxH;
+        let y = topLbl ? (s.badge ? 104 : 40) : H - (P ? 150 : 60) - boxH;
         x.globalAlpha = a; x.fillStyle = "#f2b705"; x.fillRect(40, y - 6, 6, boxH + 8);
         x.fillStyle = "#fff"; x.textAlign = "left"; x.shadowColor = "rgba(0,0,0,.6)"; x.shadowBlur = 8;
         ls.forEach(l => { y += lh - 8; x.fillText(l, 62 + (1 - a) * 24, y); y += 8; });
@@ -698,7 +747,7 @@
           const local = (performance.now() - t0) / 1000;
           if (local >= s.sec) return resolve();
           paintScene(s, local, i);
-          if (i > 0 && local < FADE) { x.globalAlpha = 1 - ease(local / FADE); x.drawImage(snap, 0, 0); x.globalAlpha = 1; }
+          if (i > 0 && local < trDur(i)) transition(trKind(i), local / trDur(i));
           if (i === scenes.length - 1 && local > s.sec - 0.8) { x.fillStyle = `rgba(0,0,0,${(local - (s.sec - 0.8)) / 0.8})`; x.fillRect(0, 0, W, H); }
           if (s.gain) s.gain.gain.value = Math.min(1, local / 0.4, (s.sec - local) / 0.5); // suara masuk & keluar halus
           const now = elapsed + local;
@@ -713,7 +762,7 @@
         };
         tick();
       });
-      sx.drawImage(cv, 0, 0); // bingkai terakhir untuk transisi ke adegan berikutnya
+      sx.drawImage(cv, 0, 0, PW, PH, 0, 0, PW, PH); // bingkai terakhir untuk transisi ke adegan berikutnya
       elapsed += s.sec;
       free(s);
     }
